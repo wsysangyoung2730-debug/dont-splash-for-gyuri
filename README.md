@@ -46,11 +46,13 @@ Bacon Theory의 Roblox 게임 [DONT SPLASH](https://www.roblox.com/games/1199584
 
 ## 로컬 실행 방법
 
+**빌드한 파일만 열어 보려면** [GitHub Actions](https://github.com/wsysangyoung2730-debug/dont-splash-for-gyuri/actions/workflows/check.yml)에서 해당 브랜치의 성공한 실행을 엽니다. **Artifacts → DontSplashForGyuri**를 내려받아 압축을 풀고 `DontSplashForGyuri.rbxlx`를 Studio에서 엽니다. 빌드 파일은 7일 동안 보관합니다. 이 파일만 실행할 때는 Rojo 연결이 필요 없습니다.
+
 ### Mac에서 처음 실행할 때
 
 1. [Roblox Studio](https://create.roblox.com/docs/studio/setup)를 설치하고 한 번 실행해 로그인합니다.
 2. [VS Code](https://code.visualstudio.com/)에서 저장소 폴더를 열고 [추천 확장](.vscode/extensions.json) 네 개를 설치합니다.
-3. [Rokit](https://github.com/rojo-rbx/rokit#installation) 또는 [Aftman](https://github.com/LPGhatguy/aftman#installation) 중 하나를 설치합니다. VS Code의 Rojo 확장이 Aftman을 설치했다면 새 터미널에서 바로 사용할 수 있습니다.
+3. 처음 도구를 설치한다면 [Rokit](https://github.com/rojo-rbx/rokit#installation)을 사용합니다. VS Code의 Rojo 확장으로 [Aftman](https://github.com/LPGhatguy/aftman)을 이미 설치했다면 새 터미널에서 그대로 사용할 수 있습니다.
 4. 저장소 루트에서 설치한 도구에 맞춰 `rokit install` 또는 `aftman install`을 실행합니다. 두 도구 모두 [aftman.toml](aftman.toml)의 버전을 읽습니다.
 
 아래 명령에는 `make`와 Python 3이 필요합니다. Mac에서는 Xcode Command Line Tools를 사용할 수 있습니다. Selene은 처음 검사할 때 인터넷에서 Roblox API 정보를 가져옵니다.
