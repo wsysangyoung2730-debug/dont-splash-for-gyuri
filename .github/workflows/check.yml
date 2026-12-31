@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    # Match Apple Silicon development machines while the repository is public.
+    runs-on: ${{ github.event.repository.private && 'ubuntu-24.04' || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,14 +22,36 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.rokit/bin"
+          case "$(uname -s)-$(uname -m)" in
+            Darwin-arm64)
+              target=macos-aarch64
+              sha=eb8e6b4f8026db2b80ad0887c50f342958ecdbacbdeda2fd6028b3c4f774a3ee
+              ;;
+            Linux-x86_64)
+              target=linux-x86_64
+              sha=951a7f3ec3d2a5e021fd1867d32f69f010ee4c2927f644b759578afc59c65fc0
+              ;;
+            *) exit 1 ;;
+          esac
           curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-linux-x86_64.zip \
+            "https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-$target.zip" \
             -o "$RUNNER_TEMP/rokit.zip"
-          echo "951a7f3ec3d2a5e021fd1867d32f69f010ee4c2927f644b759578afc59c65fc0  $RUNNER_TEMP/rokit.zip" | sha256sum --check
+          echo "$sha  $RUNNER_TEMP/rokit.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/rokit.zip" -d "$HOME/.rokit/bin"
           export PATH="$HOME/.rokit/bin:$PATH"
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
           rokit trust rojo-rbx/rojo JohnnyMorganz/StyLua Kampfkarren/selene
           rokit install
       - name: Build and check
-        run: make check
+        run: |
+          rojo --version
+          stylua --version
+          selene --version
+          make check
+      - name: Save verified Studio place
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DontSplashForGyuri
+          path: build/DontSplashForGyuri.rbxlx
+          if-no-files-found: error
+          retention-days: 7
