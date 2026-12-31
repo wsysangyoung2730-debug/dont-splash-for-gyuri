@@ -21,7 +21,7 @@
           "$properties": {
             "Anchored": true,
             "Size": [64, 1, 64],
-            "Position": [0, -0.5, 0],
+            "CFrame": [0, -0.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
             "Color": [0.22, 0.45, 0.51],
             "Material": "SmoothPlastic"
           }
@@ -32,7 +32,7 @@
             "Anchored": true,
             "Neutral": true,
             "Size": [8, 1, 8],
-            "Position": [0, 0.5, 0],
+            "CFrame": [0, 0.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
             "Duration": 0
           }
         }
