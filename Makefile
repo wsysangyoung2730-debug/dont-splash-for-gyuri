@@ -29,3 +29,9 @@ plugin:
 
 tools:
 	bash scripts/install-tools.sh
+
+.PHONY: playtest
+playtest:
+	python3 scripts/test_project.py
+	$(ROJO) build build/test.project.json -o build/ObservatoryPlaytest.rbxlx
+	$(ROJO) sourcemap build/test.project.json --output build/test-map.json
