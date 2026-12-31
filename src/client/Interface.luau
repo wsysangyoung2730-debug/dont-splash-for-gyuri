@@ -437,13 +437,6 @@ function Interface.new(send: (string, string?) -> ())
 		end
 	end)
 
-	-- Leave the chat toggle available without covering the first mission card.
-	task.defer(function()
-		pcall(function()
-			StarterGui:SetCore("ChatActive", false)
-		end)
-	end)
-
 	local root = box(gui, "SafeArea", 0, 0, 0, 0, navy)
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundTransparency = 1
@@ -551,12 +544,17 @@ function Interface.new(send: (string, string?) -> ())
 		end
 		photos.AnchorPoint = if roomy then Vector2.new(0.5, 0) else Vector2.zero
 		photos.Position = if roomy then UDim2.new(0.5, 0, 0, 8) else xy(10, 14 + 66 * scale)
-		tide.AnchorPoint = if roomy then Vector2.new(0.5, 0) else Vector2.zero
-		tide.Position = if roomy then UDim2.new(0.5, 0, 0, 8) else xy(10, 14 + 66 * scale)
+		tide.AnchorPoint = if roomy then Vector2.new(1, 0) else Vector2.zero
+		tide.Position = if roomy
+			then UDim2.new(1, -18 - 110 * scale, 0, 8)
+			else xy(10, 14 + 66 * scale)
 		cast.AnchorPoint = if mobile then Vector2.new(1, 0.5) else Vector2.new(0.5, 1)
 		cast.Position = if mobile then UDim2.new(1, -14, 0.38, 0) else UDim2.new(0.5, 0, 1, -12)
 		danger.Position = UDim2.new(0.5, 0, 0, if roomy then 16 + 86 * scale else 22 + 140 * scale)
-		if not roomy and width >= 654 * scale + 40 then
+		if roomy then
+			-- The next landing and the relay sign stay clear of the alert.
+			danger.Position = xy(10 + 146 * scale, 16 + 84 * scale)
+		elseif width >= 654 * scale + 40 then
 			-- Second row of a short landscape screen, between the tide meter and throw key.
 			danger.Position = UDim2.new(0.5, 34 * scale, 0, 14 + 94 * scale)
 		end
