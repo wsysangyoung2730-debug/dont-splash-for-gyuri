@@ -1,12 +1,16 @@
 --!strict
 -- Depth is positive along the course. Roblox world Z runs in the opposite direction.
 local Channels = {}
+Channels.halfWidth = 64
 Channels.bounds = {
 	{ near = 31, far = 82 },
 	{ near = 98, far = 154 },
 	{ near = 170, far = 226 },
 	{ near = 242, far = 298 },
+	{ near = 314, far = 472 },
+	{ near = 488, far = 668 },
 }
+Channels.archive = Channels.bounds[#Channels.bounds].far
 Channels.low = -2.6
 Channels.high = -0.16
 
