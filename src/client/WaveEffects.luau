@@ -7,6 +7,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local VRService = game:GetService("VRService")
+local ImpactZone = require(script.Parent:WaitForChild("ImpactZone"))
 local cues = ReplicatedStorage:WaitForChild("WaveCues") :: RemoteEvent
 local player = Players.LocalPlayer
 local Effects = {}
@@ -92,7 +94,39 @@ local function play(
 	return s
 end
 
+local function reduceMotion(): boolean
+	return GuiService.ReducedMotionEnabled or VRService.VREnabled
+end
+
+-- Small entry crowns at the feet and pebble. The server's larger spray
+-- and wing trails belong to the hunter and start later, at the breach.
+local function splash(p: BasePart, stone: boolean)
+	if reduceMotion() then
+		return
+	end
+	local spray = Instance.new("ParticleEmitter")
+	spray.Name = "EntrySpray"
+	spray.Texture = "rbxasset://textures/particles/SquareParticle.png"
+	spray.Rate = 0
+	spray.Orientation = Enum.ParticleOrientation.VelocityParallel
+	spray.Squash = NumberSequence.new(1.2, 0.35)
+	spray.Color = ColorSequence.new(
+		Color3.new(1, 1, 1),
+		if stone then Color3.fromRGB(255, 201, 88) else Color3.fromRGB(108, 237, 252)
+	)
+	spray.LightEmission = 0.42
+	spray.Size = NumberSequence.new(if stone then 0.16 else 0.23, 0.04)
+	spray.Transparency = NumberSequence.new(0.06, 0.92)
+	spray.SpreadAngle = Vector2.new(59, 59)
+	spray.Speed = if stone then NumberRange.new(9, 14) else NumberRange.new(11, 19)
+	spray.Acceleration = Vector3.new(0, -75, 0)
+	spray.Lifetime = NumberRange.new(0.24, 0.46)
+	spray.Parent = p
+	spray:Emit(if stone then 12 else 26)
+end
+
 type Rush = {
+	channel: number,
 	source: BasePart,
 	to: Vector3,
 	from: Vector3,
@@ -107,7 +141,7 @@ local strokes = { 0.26, 0.52, 0.72, 0.87 }
 local impulse, shakeStart = 0, 0
 local last: { [string]: { at: number, point: Vector3 } } = {}
 local function shake(strength: number)
-	if not motion or GuiService.ReducedMotionEnabled or game:GetService("VRService").VREnabled then
+	if not motion or reduceMotion() then
 		return
 	end
 	impulse, shakeStart = strength, os.clock()
@@ -115,13 +149,41 @@ end
 
 -- The cue's timestamp lets a late packet catch up without delaying the hit.
 cues.OnClientEvent:Connect(
-	function(kind: string, point: Vector3, span: number, stamp: number, target: Vector3?)
+	function(
+		kind: string,
+		point: Vector3,
+		span: number,
+		stamp: number,
+		target: Vector3?,
+		channel: number,
+		slot: number?
+	)
 		local camera = workspace.CurrentCamera
 		if not camera or not enabled then
 			return
 		end
+		-- A stone diverts the entire pack, even if it lands outside earshot.
+		if kind == "Stone" then
+			ImpactZone.clear(channel)
+			for i = #rushes, 1, -1 do
+				if rushes[i].channel == channel then
+					rushes[i].source:Destroy()
+					table.remove(rushes, i)
+				end
+			end
+		end
 		local age = math.max(0, workspace:GetServerTimeNow() - stamp)
 		local distance = (point - camera.CFrame.Position).Magnitude
+		if target and slot and (kind == "Breach" or kind == "Land") then
+			if span <= age then
+				return
+			end
+			-- Mark every ray before throttling its audio. A distant launch
+			-- can still land at the listener's feet.
+			if (target - camera.CFrame.Position).Magnitude <= 95 then
+				ImpactZone.mark(emitters, target, channel, slot, kind == "Land", stamp, span)
+			end
+		end
 		if age > 0.55 or distance > 95 then
 			return
 		end
@@ -134,8 +196,10 @@ cues.OnClientEvent:Connect(
 		last[kind] = { at = stamp, point = origin }
 		local p = emitter(kind, point)
 		if kind == "Stone" then
+			splash(p, true)
 			play(p, "water", 1.85, 0.36, 0.57, 0)
 		elseif kind == "Splash" then
+			splash(p, false)
 			play(p, "water", 1.1, 0.52, 0.72, 0)
 		elseif kind == "Breach" and target and span > age then
 			play(p, "water", 0.72, 0.62, 0.86, 0)
@@ -143,6 +207,7 @@ cues.OnClientEvent:Connect(
 			local air = play(p, "air", 0.66, 0.04, span - age + 0.1, 1.2)
 			local wash = play(p, "wave", 1.3, 0.12, span - age + 0.16, 0.28)
 			table.insert(rushes, {
+				channel = channel,
 				source = p,
 				from = point,
 				to = target,
@@ -179,10 +244,11 @@ RunService:BindToRenderStep("WaveApproach", Enum.RenderPriority.Camera.Value - 1
 			offset(Vector3.new(math.sin(31 * t), math.sin(47 * t), 0) * (impulse * (1 - t) ^ 2))
 		end
 	end
-	if #rushes == 0 then
+	if not enabled then
 		return
 	end
 	local now = workspace:GetServerTimeNow()
+	ImpactZone.step(now, reduceMotion())
 	for index = #rushes, 1, -1 do
 		local r = rushes[index]
 		local u = math.clamp((now - r.start) / r.duration, 0, 1)
@@ -214,6 +280,7 @@ function Effects.active(value: boolean)
 	end
 	enabled = value
 	if not value then
+		ImpactZone.clear()
 		table.clear(rushes)
 		table.clear(last)
 		emitters:ClearAllChildren()

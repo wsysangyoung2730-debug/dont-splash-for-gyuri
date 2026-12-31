@@ -5,6 +5,9 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local Input = game:GetService("UserInputService")
 
+local Project =
+	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Project"))
+local RunService = game:GetService("RunService")
 local Interface = {}
 
 local navy = Color3.fromRGB(7, 21, 34)
@@ -37,7 +40,7 @@ local modes = {
 }
 
 local routeHints = {
-	"발판을 따라 첫 중계소로 가세요.",
+	"노란 원을 보면 발판으로 점프!",
 	"주황 발판은 밟으면 가라앉아요.",
 	"물이 차면 청록 발판을 피하세요.",
 	"청록은 수위, 주황은 침하에 주의!",
@@ -199,17 +202,19 @@ local function lobbyView(root: Frame, send: (string, string?) -> ())
 	sonar(root)
 	label(root, "CO-OP   /   1–4", 78, 14, 160, 17, 12, mint, nil, Enum.Font.Code)
 	label(root, "해무 관측소", 76, 30, 190, 38, 29, white)
-	label(root, "v0.3.0", 237, 16, 81, 16, 13, muted, Enum.TextXAlignment.Right, Enum.Font.Code)
 	label(
 		root,
-		"수로 6곳을 건너 기록실의 숫자 4개를 찍으세요.",
-		20,
-		75,
-		302,
-		21,
-		14,
-		muted
+		"v" .. Project.version,
+		237,
+		16,
+		81,
+		16,
+		13,
+		muted,
+		Enum.TextXAlignment.Right,
+		Enum.Font.Code
 	)
+	label(root, "물소리가 나면 추격자가 깨어나요.", 20, 75, 302, 21, 14, amber)
 	box(root, "Rule", 20, 107, 300, 1, steel)
 	local party = label(root, "", 20, 117, 140, 20, 14, white)
 	local personalBest = label(root, "", 143, 117, 177, 20, 13, amber, Enum.TextXAlignment.Right)
@@ -285,7 +290,11 @@ end
 local function lockView(root: Frame, send: (string, string?) -> ())
 	local value = ""
 	local align = Enum.TextXAlignment.Center
-	label(root, "출구 잠금장치", 17, 9, 185, 36, 19, white)
+	label(root, "출구 암호", 17, 9, 108, 36, 19, white)
+	local remaining = label(root, "", 127, 9, 79, 36, 19, white, align, Enum.Font.Code)
+	remaining.Name = "Remaining"
+	local feedback = label(root, "", 15, 333, 270, 24, 14, coral, align)
+	feedback.Name = "Feedback"
 	local function close()
 		root.Visible = false
 		value = ""
@@ -313,8 +322,8 @@ local function lockView(root: Frame, send: (string, string?) -> ())
 			value = value:sub(1, -2)
 		elseif token == "입력" then
 			if #value == 4 then
+				feedback.Text = ""
 				send("Code", value)
-				close()
 			end
 		elseif #value < 4 then
 			value ..= token
@@ -362,11 +371,23 @@ local function lockView(root: Frame, send: (string, string?) -> ())
 	end)
 	return function(collected: string)
 		value = ""
+		feedback.Text = ""
 		clues.Text = "기둥 01 → 04     " .. table.concat(string.split(collected, ""), "   ")
 		draw()
 		root.Visible = true
 	end,
-		close
+		close,
+		function()
+			if root.Visible then
+				value = ""
+				feedback.Text = "암호가 달라요. 01번부터 다시 입력하세요."
+				draw()
+			end
+		end,
+		function(seconds: number)
+			remaining.Text = clock(seconds)
+			remaining.TextColor3 = if seconds <= 30 then coral else white
+		end
 end
 
 local function viewfinder(parent: Frame)
@@ -415,6 +436,77 @@ local function viewfinder(parent: Frame)
 				frame.Visible = false
 			end
 		end)
+	end
+end
+
+-- Show the most urgent request. Rotate just the compass relative to the
+-- camera yaw, so looking down or turning around never inverts left and right.
+local function rescueGuide(panel: Frame, warning: TextLabel)
+	local dial = box(panel, "Bearing", 7, 5, 26, 26, steel, 13)
+	local pointer = box(dial, "Arrow", 0, 0, 26, 26, steel)
+	pointer.BackgroundTransparency = 1
+	local left = box(pointer, "Left", 7, 5, 3, 11, amber, 1)
+	local right = box(pointer, "Right", 16, 5, 3, 11, amber, 1)
+	left.Rotation, right.Rotation = 43, -43
+	box(pointer, "Stem", 12, 6, 2, 15, amber, 1)
+	local countdown = label(panel, "", 219, 0, 62, 36, 15, amber, Enum.TextXAlignment.Right)
+	countdown.Name = "RescueTime"
+	local target: Vector3? = nil
+	local deadline = 0
+	local name = ""
+	local lastDistance, lastSecond = -1, -1
+	local function orient()
+		local point = target
+		if not point then
+			return
+		end
+		local camera = workspace.CurrentCamera
+		local character = Players.LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not camera or not root or not root:IsA("BasePart") then
+			return
+		end
+		local delta = point - root.Position
+		local side = camera.CFrame.RightVector
+		local distance = math.ceil(delta.Magnitude)
+		local seconds = math.max(0, math.ceil(deadline - os.clock()))
+		local heading = Vector3.new(side.Z, 0, -side.X)
+		pointer.Rotation = math.deg(math.atan2(delta:Dot(side), delta:Dot(heading)))
+		if lastDistance ~= distance then
+			lastDistance = distance
+			warning.Text = if distance <= 12
+				then "구조 가능   ·   " .. name
+				else string.format("%d스터드   ·   %s", distance, name)
+		end
+		if lastSecond ~= seconds then
+			lastSecond = seconds
+			countdown.Text = tostring(seconds) .. "초"
+			countdown.TextColor3 = if seconds <= 5 then coral else amber
+		end
+	end
+	local render = RunService.RenderStepped:Connect(orient)
+	panel.Destroying:Connect(function()
+		render:Disconnect()
+	end)
+	return function(member: any)
+		local show = member ~= nil
+		dial.Visible, countdown.Visible = show, show
+		warning.Position = xy(if show then 41 else 6, 0)
+		warning.Size = xy(if show then 196 else 280, 36)
+		warning.TextXAlignment = if show
+			then Enum.TextXAlignment.Left
+			else Enum.TextXAlignment.Center
+		if show then
+			target = member.rescueAt
+			deadline = os.clock() + member.remaining
+			if name ~= member.name then
+				name, lastDistance = member.name, -1
+			end
+			orient()
+		else
+			target = nil
+			lastDistance, lastSecond = -1, -1
+		end
 	end
 end
 
@@ -530,6 +622,8 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 	throw.TextSize = 14
 	local danger = panel("Alert", 292, 36, 1)
 	local warning = label(danger, "", 6, 0, 280, 36, 15, amber, mid)
+	local guide = rescueGuide(danger, warning)
+	local shield = box(watch, "Protection", 6, 60, 98, 3, mint, 1)
 	local downed = panel("Rescue", 300, 125, 3)
 	local rescue = label(downed, "", 0, 10, 300, 26, 20, coral, mid)
 	local advise = label(downed, "", 0, 36, 300, 22, 14, muted, mid)
@@ -541,15 +635,26 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 	waiting.Position = UDim2.new(0.5, 0, 0, 16)
 	local waitingTitle = label(waiting, "", 0, 9, 290, 24, 18, mint, mid)
 	local waitingTip = label(waiting, "", 0, 36, 290, 29, 15, white, mid)
-	local summary = panel("Results", 330, 212, 4)
-	local outcome = label(summary, "", 0, 21, 330, 37, 26, mint, mid)
-	local report = label(summary, "", 10, 63, 310, 31, 16, white, mid)
-	local stats = label(summary, "", 10, 97, 310, 29, 15, muted, mid)
-	local restart = button(summary, "", 20, 145, 290, 46, function()
+	local summary = panel("Results", 350, 308, 4)
+	local badge = label(summary, "", 20, 15, 310, 21, 14, amber, mid)
+	badge.Name = "Badge"
+	local outcome = label(summary, "", 0, 40, 350, 35, 26, mint, mid)
+	local report = label(summary, "", 15, 79, 320, 38, 15, white, mid)
+	report.TextWrapped = true
+	report.TextTruncate = Enum.TextTruncate.None
+	local totals: { TextLabel } = {}
+	for i, title in { "물에 닿은 횟수", "동료 구조", "단서 촬영" } do
+		local cell = box(summary, "Total" .. i, 19 + (i - 1) * 106, 127, 100, 70, steel, 8)
+		label(cell, title, 0, 8, 100, 18, 13, muted, mid)
+		totals[i] = label(cell, "", 0, 26, 100, 36, 23, mint, mid, Enum.Font.Code)
+		totals[i].Name = "Value"
+	end
+	local stats = label(summary, "", 16, 205, 318, 29, 14, muted, mid)
+	local restart = button(summary, "", 19, 244, 312, 46, function()
 		send("Restart", nil)
 	end)
-	local lock = panel("Exit", 300, 344, 6)
-	local openKeypad, closeKeypad = lockView(lock, send)
+	local lock = panel("Exit", 300, 366, 6)
+	local openKeypad, closeKeypad, retryCode, showTime = lockView(lock, send)
 	local layer = box(root, "Camera", 0, 0, 0, 0, navy)
 	layer.BackgroundTransparency = 1
 	layer.Size = UDim2.fromScale(1, 1)
@@ -577,8 +682,8 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 				math.min(scale, (width - 24) / p.Size.X.Offset, (height - 14) / p.Size.Y.Offset)
 		end
 		if width >= 790 and not mobile then
-			lobby.AnchorPoint = Vector2.new(0, 0.5)
-			lobby.Position = UDim2.fromScale(0.045, 0.5)
+			lobby.AnchorPoint = Vector2.new(1, 0.5)
+			lobby.Position = UDim2.fromScale(0.955, 0.5)
 		else
 			lobby.AnchorPoint = center
 			lobby.Position = UDim2.fromScale(0.5, 0.5)
@@ -623,8 +728,12 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 			reveal(nil, nil)
 			showingPhoto = false
 			banner.Visible = false
+			showTime(math.ceil(state.time))
 			openKeypad(state.digits)
 		end
+	end
+	function api:retryCode()
+		retryCode()
 	end
 	function api:closeKeypad()
 		if lock.Visible then
@@ -661,6 +770,8 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 		local seconds = math.max(0, math.ceil(s.time))
 		if not active or s.down then
 			closeKeypad()
+		elseif lock.Visible then
+			showTime(seconds)
 		end
 		lobby.Visible = s.playing and s.phase == "Lobby"
 		if lobby.Visible then
@@ -672,7 +783,7 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 				then string.format("%d초 후 출발", seconds)
 				else "다음 탐사 대기 중"
 			waitingTip.Text = if s.playing
-				then "바라보는 방향으로 조약돌을 던져요."
+				then "수로 6곳을 건너 숫자 4개를 촬영하세요."
 				elseif s.phase == "Lobby" then "탐사대 정원은 네 명이에요."
 				else "이번 탐사가 끝나면 다시 합류해요."
 		end
@@ -681,12 +792,20 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 			local won = s.phase == "Won"
 			outcome.Text = if won then "관측소 탈출 성공" else "탐사 중단"
 			outcome.TextColor3 = if won then mint else coral
-			report.Text = if won
-				then "탈출 시간   " .. clock(s.elapsed)
-				else s.hint or "탐사를 마치지 못했어요."
-			stats.Text = if (s.best or 0) > 0
-				then "최단 기록   " .. clock(s.best)
-				else "경과 시간   " .. clock(s.elapsed)
+			local _, photosTaken = string.gsub(s.digits, "%d", "")
+			totals[1].Text = tostring(s.waterEntries)
+			totals[2].Text = tostring(s.rescues)
+			totals[3].Text = tostring(photosTaken) .. " / 4"
+			badge.Text = if won and s.newBest then "서버 최고 기록" else "탐사대 기록"
+			badge.TextColor3 = if won and s.newBest then amber else muted
+			report.Text = if not won
+				then s.hint
+				elseif s.waterEntries == 0 then "전원이 물 한 번 밟지 않고 건넜어요!"
+				elseif s.rescues > 0 then "서로를 구하고 함께 탈출했어요."
+				else "여섯 수로를 건너 출구를 열었어요."
+			stats.Text = (if won then "탈출  " else "경과  ")
+				.. clock(s.elapsed)
+				.. (if s.best > 0 then "      /      최단  " .. clock(s.best) else "")
 			restart.Interactable = s.host
 			style(restart, s.host)
 			restart.Text = (if s.host then "로비로 돌아가기" else "로비 복귀")
@@ -706,6 +825,13 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 		cast.Visible = active and not s.down and not lock.Visible and not archive
 		downed.Visible = active and s.down
 		danger.Visible = false
+		shield.Visible = active and s.protection > 0 and not s.down and not archive
+		if shield.Visible then
+			shield.Size = xy(98 * math.clamp(s.protection / 3, 0, 1), 3)
+		end
+		if not active or s.down or lock.Visible then
+			guide(nil)
+		end
 		if not active then
 			return
 		end
@@ -713,10 +839,14 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 		timer.TextColor3 = if seconds <= 30 then coral else white
 		lives.Text = string.format("공동 복귀   %d", s.recoveries)
 		lives.TextColor3 = if s.recoveries == 0 then amber else mint
+		if shield.Visible then
+			lives.Text = string.format("보호 중   %d초", math.ceil(s.protection))
+			lives.TextColor3 = mint
+		end
 		if archive then
 			stage.Text = string.format("%02d    /    기록실", #routeHints + 1)
 			hint.Text = if string.find(s.digits, "-", 1, true)
-				then "기둥 네 곳의 숫자를 촬영하세요."
+				then "주황색 관측기를 찾아 촬영하세요."
 				else "01번부터 순서대로 입력하세요."
 		else
 			local section = math.clamp(s.stage or 1, 1, #routeHints)
@@ -757,24 +887,35 @@ function Interface.new(send: (string, string?) -> (), settings: (number, boolean
 				then "혼자 복귀하기    −1"
 				else "남은 복귀 횟수 없음"
 		elseif not lock.Visible then
-			warning.Text = ""
+			local urgent: any = nil
 			for _, member in s.roster do
-				if member.down then
-					warning.Text = "동료 구조 요청    /    " .. member.name
-					break
+				if
+					member.down
+					and member.rescueAt
+					and (not urgent or member.remaining < urgent.remaining)
+				then
+					urgent = member
 				end
 			end
-			if s.rush and not archive then
-				warning.Text = "돌진 경보!   즉시 발판으로 올라가세요."
-			elseif s.wet and not archive then
-				warning.Text = if s.near
-					then "추격자 접근 중!    물에서 나가세요."
-					else "물소리가 났어요. 발판 위로 올라가세요."
-			elseif s.near and not archive and warning.Text == "" then
-				warning.Text = "추격자 접근 중    /    조약돌로 유인하세요."
+			local wet = not archive and s.wet
+			if wet and not shield.Visible then
+				urgent = nil
 			end
-			warning.TextColor3 = if not archive and (s.wet or s.rush) then coral else amber
-			danger.Visible = warning.Text ~= ""
+			guide(urgent)
+			if not urgent then
+				warning.Text = if wet and shield.Visible
+					then "보호가 끝나기 전에 물에서 나오세요."
+					elseif
+						wet and s.rush
+					then "돌진 경보!  원 밖의 발판으로 점프하세요."
+					elseif wet then "물소리가 났어요. 발판으로 올라가세요."
+					elseif
+						s.near and not archive
+					then "추격자 접근 중   /   조약돌로 유인하세요."
+					else ""
+			end
+			warning.TextColor3 = if wet and not shield.Visible then coral else amber
+			danger.Visible = urgent ~= nil or warning.Text ~= ""
 		end
 	end
 	return api

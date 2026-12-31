@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local PhysicsService = game:GetService("PhysicsService")
+local Project = require(ReplicatedStorage.Shared.Project)
 local Channels = require(script.Parent.Channels)
 local Course = require(script.Parent.Course)
 local Round = require(script.Parent.Round)
@@ -109,6 +110,7 @@ local function switchPhase()
 	local phase = round.phase
 	dirty = true
 	terminal.Enabled = phase == "Playing"
+	terminal.ActionText = "단서 확인"
 	for i, prompt in cameras do
 		prompt.Enabled = phase == "Playing"
 		prompt.ActionText = "숫자 촬영"
@@ -144,11 +146,14 @@ local function sendState(now: number)
 		local uid = p.UserId
 		local member = round.members[uid]
 		if member then
+			local downRoot = if member.downUntil > now then getBody(p) else nil
 			table.insert(roster, {
 				name = p.DisplayName,
 				ready = member.ready,
 				host = round.order[1] == uid,
 				down = member.downUntil > 0,
+				rescueAt = if downRoot then downRoot.Position else nil,
+				remaining = if downRoot then member.downUntil - now else nil,
 			})
 		end
 	end
@@ -170,6 +175,10 @@ local function sendState(now: number)
 			time = math.max(0, round.deadline - now),
 			elapsed = round.elapsed,
 			recoveries = round.recoveries,
+			protection = if member then math.max(0, member.shield - now) else 0,
+			waterEntries = round.waterEntries,
+			rescues = round.rescues,
+			newBest = round.newBest,
 			down = if member then member.downUntil > 0 else false,
 			bleed = if member then math.max(0, member.downUntil - now) else 0,
 			wet = info.wet,
@@ -289,6 +298,7 @@ local function checkBody(p: Player, now: number)
 		and h.FloorMaterial ~= Enum.Material.Air
 	then
 		round.checkpoint = nextIndex
+		Course.saveRelay(nextIndex)
 		tellTeam(
 			string.format(
 				"중계소 %d / %d  ·  파티 복귀 지점 저장",
@@ -304,10 +314,12 @@ local function checkBody(p: Player, now: number)
 	end
 	local wet, distance = Course.sense(root, h, now, round:settings().delay)
 	info.near = distance < 15 and info.stage <= #Channels.bounds
-	if
-		wet
-		and (not info.wet or (now >= info.nextSplash and root.AssemblyLinearVelocity.Magnitude > 1))
-	then
+	-- Water keeps agitating while a player stands in it. A decoy or recovery
+	-- shield buys time to leave, but cannot hide someone for the entire round.
+	if wet and (not info.wet or now >= info.nextSplash) then
+		if not info.wet then
+			round.waterEntries += 1
+		end
 		if Course.splash(pos) then
 			info.rushUntil = now + 1.25
 			dirty = true
@@ -319,7 +331,7 @@ local function checkBody(p: Player, now: number)
 		info.wet = wet
 		dirty = true
 	end
-	if wet and distance < 4.8 and round:capture(uid, now) then
+	if wet and distance < Project.captureRadius and round:capture(uid, now) then
 		immobilize(p, root)
 	end
 end
@@ -356,6 +368,9 @@ local function interact(p: Player, index: number)
 			return
 		end
 		Course.develop(index)
+		if map.exit:GetAttribute("Ready") then
+			terminal.ActionText = "암호 입력"
+		end
 		cameras[index].ActionText = "다시 촬영"
 		channel:FireClient(p, "Photo", index, digit, target.Position)
 		if fresh then
@@ -416,8 +431,7 @@ local function request(p: Player, action: string, value: any)
 		if round:unlock(uid, value, now) then
 			switchPhase()
 		else
-			toast(p, "암호가 달라요. 01번부터 순서대로 확인하세요.")
-			info.nextInput = now + 0.6
+			channel:FireClient(p, "RetryCode")
 		end
 	elseif
 		action == "Throw"

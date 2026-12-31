@@ -62,7 +62,8 @@ waitFor("rescue cards", function()
 	return got(host, "down") and got(guest, "alert")
 end)
 both("attack")
-print("[Coop] PASS Splash, Breach and Land on both clients")
+both("zone")
+print("[Coop] PASS Splash, Breach, Land and warning radius on both clients")
 Match.rescue(host, guest)
 assert(session.members[host.UserId].downUntil > 0, "no rescue from far away")
 move(guest, v(-10, 4, -50.5))
@@ -71,7 +72,11 @@ assert(
 	session.members[host.UserId].downUntil == 0 and session.recoveries == 5,
 	"free rescue nearby"
 )
-print("[Coop] PASS distance and free rescue")
+waitFor("rescued host protected", function()
+	return got(host, "shield")
+end)
+assert(session.rescues == 1, "one team rescue")
+print("[Coop] PASS rescue bearing, countdown, distance, protection and free rescue")
 for index, pier in map.checkpoints do
 	move(host, pier)
 	waitFor("shared checkpoint", function()
@@ -96,6 +101,8 @@ waitFor("guest at shared relay", function()
 end)
 assert(session.recoveries == 4 and session.checkpoint == 5, "one shared buoy and no rollback")
 both("return")
+both("shield")
+assert(session.rescues == 1, "self recovery is not a teammate rescue")
 print("[Coop] PASS five relay displays, guest recovery and shared buoy")
 session.secret = "0716"
 for i, target in map.cameras do
@@ -107,7 +114,11 @@ both("shared")
 move(guest, map.exit.Position + v(0, 0, 4))
 Match.interact(guest, 0)
 both("win")
-assert(got(guest, "keypad") and session.phase == "Won", "guest solved keypad")
+assert(
+	got(guest, "keypad") and got(guest, "retry") and session.phase == "Won",
+	"guest solved keypad"
+)
+print("[Coop] PASS retry on same keypad, countdown and team totals")
 Match.request(host, "Restart", nil)
 both("reset")
 print("[Coop] PASS two clients, rescue, shared photos, guest code, results and reset")

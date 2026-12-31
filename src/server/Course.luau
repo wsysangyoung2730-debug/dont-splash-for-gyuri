@@ -25,12 +25,8 @@ type Plate = { home: CFrame, color: Color3, sinkAt: number? }
 type Stone = { start: Vector3, finish: Vector3, elapsed: number }
 local plates: { [BasePart]: Plate } = {}
 local stones: { [Part]: Stone } = {}
-local colors: { Color3 } = {}
 for _, tile in world.fragile do
 	plates[tile] = { home = tile.CFrame, color = tile.Color, sinkAt = nil }
-end
-for i, lens in world.cameras do
-	colors[i] = lens.Color
 end
 
 function Course.prompt(
@@ -84,19 +80,22 @@ function Course.stop(won: boolean)
 		lift:Play()
 	else
 		world.gate.CFrame = closed
-		for index, lens in world.cameras do
-			lens.Color = colors[index]
-		end
+		world.resetSignals()
 	end
 end
 
 function Course.begin(count: number, speed: number)
 	Course.stop(false)
+	world.showRelay(0)
 	pack = Hunter.new(world.model, count, speed)
 end
 
+function Course.saveRelay(index: number)
+	world.showRelay(index)
+end
+
 function Course.develop(index: number)
-	world.cameras[index].Color = Color3.fromRGB(82, 255, 191)
+	world.showPhoto(index)
 end
 
 function Course.step(dt: number, now: number, roundTime: number)

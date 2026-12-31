@@ -21,6 +21,9 @@ type State = {
 	elapsed: number,
 	reason: string,
 	recoveries: number,
+	waterEntries: number,
+	rescues: number,
+	newBest: boolean,
 	checkpoint: number,
 	digits: { string },
 	secret: string,
@@ -41,6 +44,9 @@ function Round.new(): Session
 		elapsed = 0,
 		reason = "",
 		recoveries = modes.Easy.lives,
+		waterEntries = 0,
+		rescues = 0,
+		newBest = false,
 		checkpoint = 0,
 		digits = { "-", "-", "-", "-" },
 		secret = "",
@@ -69,6 +75,7 @@ function Round.reset(self: Session)
 	self.started, self.elapsed, self.deadline = 0, 0, 0
 	self.recoveries = self:settings().lives
 	self.checkpoint = 0
+	self.waterEntries, self.rescues, self.newBest = 0, 0, false
 	self.generation += 1
 	table.clear(self.members)
 	table.clear(self.order)
@@ -141,7 +148,10 @@ function Round.finish(self: Session, now: number, won: boolean, reason: string)
 	self.reason = reason
 	self.deadline = now + 10
 	if won then
-		self.best[self.mode] = math.min(self.best[self.mode] or math.huge, self.elapsed)
+		self.newBest = self.elapsed < (self.best[self.mode] or math.huge)
+		if self.newBest then
+			self.best[self.mode] = self.elapsed
+		end
 	end
 end
 
@@ -172,8 +182,10 @@ function Round.rescue(self: Session, id: number, rescuer: number, now: number): 
 			return false
 		end
 		self.recoveries -= 1
-	elseif not self:active(rescuer, now) then
+	elseif not self:active(rescuer, now) or now >= member.downUntil then
 		return false
+	else
+		self.rescues += 1
 	end
 	member.downUntil = 0
 	member.shield = now + 3

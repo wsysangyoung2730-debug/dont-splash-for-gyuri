@@ -63,15 +63,21 @@ local function rescue()
 	assert(not r:active(1, 5) and not r:shoot(1, 1, 5), "block camera while down")
 	assert(not r:rescue(1, 99, 5), "reject nonmember rescue")
 	assert(r:rescue(1, 2, 6) and not r:rescue(1, 2, 6), "reject repeated rescue")
-	assert(r.recoveries == 1 and not r:capture(1, 8.99), "free rescue and immunity")
+	assert(
+		r.rescues == 1 and r.recoveries == 1 and not r:capture(1, 8.99),
+		"free rescue and immunity"
+	)
 	assert(r:capture(1, 9) and r:rescue(1, 1, 10), "spend last buoy")
+	assert(r.rescues == 1, "self recovery does not count as a team rescue")
 	assert(r:capture(2, 11) and not r:rescue(2, 2, 11), "no buoy left")
 	assert(r:rescue(2, 1, 12), "allow teammate rescue for free") -- Free rescue even with an empty buoy rack.
 	assert(r:capture(1, 16) and r:capture(2, 16), "capture both")
 	assert(not r:rescue(1, 2, 16), "block downed helper")
 	r:tick(16)
 	assert(r.phase == "Lost" and r.best.Hard == nil and r.reason ~= "", "all down with no buoys")
+	r.waterEntries = 3
 	r:tick(26)
+	assert(r.waterEntries == 0 and r.rescues == 0, "clear team counts on reset")
 	assert(r:join(3) and r.recoveries == 1 and r.secret == "", "reopen clean lobby")
 end
 
@@ -109,7 +115,10 @@ local function photographs()
 	)
 	assert(r:capture(1, 11) and not r:unlock(1, "0482", 11), "block downed keypad")
 	assert(r:unlock(2, "0482", 23) and not r:unlock(2, "0482", 24), "award one win")
-	assert(r.phase == "Won" and r.elapsed == 20 and r.best.Normal == 20, "save elapsed time")
+	assert(
+		r.phase == "Won" and r.elapsed == 20 and r.best.Normal == 20 and r.newBest,
+		"save elapsed time"
+	)
 	r:tick(33)
 	assert(
 		table.concat(r.digits) == "----" and r.secret == "" and #r.order == 0,
@@ -117,12 +126,12 @@ local function photographs()
 	)
 	start(r, 1, "Normal", 34)
 	r:finish(65, true, "")
-	assert(r.best.Normal == 20, "retain faster result")
+	assert(r.best.Normal == 20 and not r.newBest, "retain faster result")
 	r:tick(75)
 	start(r, 4, "Normal", 76)
 	r:finish(91, true, "")
 	assert(
-		r.best.Normal == 12 and r.best.Easy == nil and Round.new().best.Normal == nil,
+		r.newBest and r.best.Normal == 12 and r.best.Easy == nil and Round.new().best.Normal == nil,
 		"improve record only for current session and mode"
 	)
 end
