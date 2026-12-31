@@ -56,10 +56,13 @@ local function move(player: Player, at: Vector3)
 end
 
 both("mission")
+assert(#map.checkpoints == 5, "expected five shared relays")
 move(host, v(-19, 3, -54))
 waitFor("rescue cards", function()
 	return got(host, "down") and got(guest, "alert")
 end)
+both("attack")
+print("[Coop] PASS Splash, Breach and Land on both clients")
 Match.rescue(host, guest)
 assert(session.members[host.UserId].downUntil > 0, "no rescue from far away")
 move(guest, v(-10, 4, -50.5))
@@ -76,6 +79,24 @@ for index, pier in map.checkpoints do
 	end)
 end
 both("checkpoint")
+-- The guest stayed behind in basin 1. A catch on the far side of basin 5
+-- must now return them to the fifth relay unlocked by the host.
+move(guest, v(56, 4, -382))
+waitFor("guest capture and host warning", function()
+	return got(guest, "down") and got(host, "alert")
+end)
+Match.request(guest, "Recover", nil)
+waitFor("guest at shared relay", function()
+	local root = guest.Character and guest.Character:FindFirstChild("HumanoidRootPart")
+	return root ~= nil
+		and root:IsA("BasePart")
+		and not root.Anchored
+		and math.abs(root.Position.Z - map.checkpoints[5].Z) < 3
+		and session.members[guest.UserId].downUntil == 0
+end)
+assert(session.recoveries == 4 and session.checkpoint == 5, "one shared buoy and no rollback")
+both("return")
+print("[Coop] PASS five relay displays, guest recovery and shared buoy")
 session.secret = "0716"
 for i, target in map.cameras do
 	local player = if i % 2 == 1 then host else guest
