@@ -40,6 +40,9 @@ link.OnClientEvent:Connect(function(kind: string, s: any)
 			link:FireServer("Start")
 		end
 	elseif s.phase == "Playing" then
+		if s.checkpoint == 3 then
+			receipt("checkpoint")
+		end
 		if visible("Mission") then
 			receipt("mission")
 		end

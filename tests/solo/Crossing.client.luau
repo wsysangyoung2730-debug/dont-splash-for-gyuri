@@ -1,6 +1,6 @@
 --!strict
 -- Drive the ordinary character at normal speed, using movement and jump only.
--- Run the left-hand route after the server finishes the isolated checks.
+-- Run the dry route after the server finishes the isolated checks.
 local player = game:GetService("Players").LocalPlayer
 local run = game:GetService("RunService")
 if not run:IsStudio() then
@@ -20,6 +20,20 @@ local route = {
 	{ 130, -9, 139 },
 	{ 140, -5, 148 },
 	{ 150, -5, 160 },
+	-- Stay on the high left lane at the tidal split.
+	{ 168, 0, 178 },
+	{ 180, -6, 189 },
+	{ 191, -11, 200 },
+	{ 202, -6, 211 },
+	{ 212, 0, 220 },
+	{ 222, 0, 234 },
+	-- Take the right breakaway, then cross left to avoid the low tiles.
+	{ 240, 0, 250 },
+	{ 252, 6, 261 },
+	{ 262.5, 0, 272 },
+	{ 274, -6, 283 },
+	{ 284, 0, 292 },
+	{ 294, 0, 303 },
 }
 
 if not player:GetAttribute("RunRoute") then
@@ -29,7 +43,7 @@ local character = player.Character or player.CharacterAdded:Wait()
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 local step, jumping, airborne = 1, false, false
-local deadline = os.clock() + 22
+local deadline = os.clock() + 40
 local function stop()
 	run:UnbindFromRenderStep("CrossingTest")
 	humanoid:Move(Vector3.zero)
@@ -54,7 +68,8 @@ run:BindToRenderStep("CrossingTest", Enum.RenderPriority.Character.Value + 1, fu
 	local target = route[step]
 	if not target then
 		stop()
-		print("[Crossing] PASS eleven jumps without water")
+		assert(progress >= 298 and progress <= 310, "[Crossing] FAIL missed final deck")
+		print("[Crossing] PASS 23 jumps across four channels without water")
 		return
 	end
 	local offset = Vector3.new(target[2] - pos.X, 0, -math.max(0.5, target[3] - progress))
