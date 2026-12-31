@@ -8,6 +8,7 @@ end
 local link = RS:WaitForChild("TidalLink") :: RemoteEvent
 local monitor = RS:WaitForChild("TestReceipts") :: RemoteEvent
 local waves = RS:WaitForChild("WaveCues") :: RemoteEvent
+local Project = require(RS:WaitForChild("Shared"):WaitForChild("Project"))
 local player = Players.LocalPlayer
 local ui = player:WaitForChild("PlayerGui"):WaitForChild("ObservatoryHUD"):WaitForChild("SafeArea")
 local sent: { [string]: boolean } = {}
@@ -19,6 +20,28 @@ local function receipt(key: string)
 	print("[Crew] " .. key)
 	monitor:FireServer(key)
 end
+
+-- Both displays must use the contact radius. The pre-impact warning must
+-- turn active on landing, then disappear once the server window closes.
+local effects = workspace:WaitForChild("LocalWaveEffects")
+effects.ChildAdded:Connect(function(part)
+	if part.Name ~= "ImpactZone" or not part:IsA("BasePart") or sent.zone then
+		return
+	end
+	assert(not part.CanCollide and not part.CanQuery and not part.CanTouch, "visual only")
+	assert(math.abs(part.Size.X - Project.captureRadius * 2) < 0.01, "display capture radius")
+	assert(math.abs(part.Size.Z - part.Size.X) < 0.01, "circular hit area")
+	assert(part:GetAttribute("Active") == false, "initial warning is harmless")
+	local active = false
+	part:GetAttributeChangedSignal("Active"):Connect(function()
+		active = part:GetAttribute("Active") == true
+	end)
+	part.Destroying:Connect(function()
+		if active then
+			receipt("zone")
+		end
+	end)
+end)
 
 -- One ray attacks the stationary host in easy mode. Both players should
 -- receive the same events in order, even if a listener attenuates the sound.
@@ -53,12 +76,25 @@ local function visible(name: string): boolean
 	return if part and part:IsA("Frame") then part.Visible else false
 end
 link.OnClientEvent:Connect(function(kind: string, s: any)
+	if kind == "RetryCode" and sent.keypad and not sent.retry then
+		task.wait(0.24)
+		local pad = ui:FindFirstChild("Exit") :: Frame
+		local feedback = pad:FindFirstChild("Feedback") :: TextLabel
+		local timer = pad:FindFirstChild("Remaining") :: TextLabel
+		assert(pad.Visible and feedback.Text:find("암호가 달라요"), "retry in same keypad")
+		assert(timer.Text:match("^%d%d:%d%d$"), "timer still visible in keypad")
+		receipt("retry")
+		link:FireServer("Code", "0716")
+		return
+	end
 	if kind ~= "State" or #s.roster ~= 2 then
 		return
 	end
 	task.wait(0.05)
 	if s.phase == "Lobby" and visible("Lobby") then
 		if sent.win then
+			assert(not visible("Exit") and not visible("Alert"), "no stale prompt")
+			assert(s.waterEntries == 0 and s.rescues == 0 and not s.newBest, "new round counters")
 			receipt("reset")
 			return
 		end
@@ -92,7 +128,19 @@ link.OnClientEvent:Connect(function(kind: string, s: any)
 			receipt("down")
 		end
 		if (s.roster[1].down or s.roster[2].down) and not s.down and visible("Alert") then
-			receipt("alert")
+			local alert = ui:FindFirstChild("Alert") :: Frame
+			local bearing = alert:FindFirstChild("Bearing") :: Frame
+			local countdown = alert:FindFirstChild("RescueTime") :: TextLabel
+			if bearing.Visible and countdown.Visible and countdown.Text:match("%d+초") then
+				receipt("alert")
+			end
+		end
+		if s.protection > 0 and visible("Watch") then
+			local watch = ui:FindFirstChild("Watch") :: Frame
+			local shield = watch:FindFirstChild("Protection") :: Frame
+			if shield.Visible and shield.Size.X.Offset > 0 then
+				receipt("shield")
+			end
 		end
 		if s.digits == "0716" and visible("Photos") then
 			local strip = ui:FindFirstChild("Photos") :: Frame
@@ -108,9 +156,16 @@ link.OnClientEvent:Connect(function(kind: string, s: any)
 		end
 		if not s.host and visible("Exit") and not sent.keypad then
 			receipt("keypad")
-			link:FireServer("Code", s.digits)
+			link:FireServer("Code", "0715")
 		end
 	elseif s.phase == "Won" and visible("Results") then
+		local summary = ui:FindFirstChild("Results") :: Frame
+		for index, expected in { tostring(s.waterEntries), "1", "4 / 4" } do
+			local box = summary:FindFirstChild("Total" .. index) :: Frame
+			local number = box:FindFirstChild("Value") :: TextLabel
+			assert(number.Text == expected, "correct team total " .. index)
+		end
+		assert(not visible("Exit") and s.waterEntries >= 2 and s.newBest, "results after retry")
 		receipt("win")
 	end
 end)
