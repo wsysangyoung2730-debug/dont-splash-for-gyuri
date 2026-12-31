@@ -7,8 +7,8 @@ cues.Parent = ReplicatedStorage
 
 local CueBus = {}
 
-function CueBus.emit(kind: string, point: Vector3, duration: number)
-	cues:FireAllClients(kind, point, duration, workspace:GetServerTimeNow())
+function CueBus.emit(kind: string, point: Vector3, duration: number, target: Vector3?)
+	cues:FireAllClients(kind, point, duration, workspace:GetServerTimeNow(), target)
 end
 
 return CueBus

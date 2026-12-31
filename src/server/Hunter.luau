@@ -76,7 +76,7 @@ local function ripple(parent: Instance, pos: Vector3, decoy: boolean, waterY: nu
 		TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, if decoy then 2 else 0)
 	TweenService:Create(marker, info, { Size = v(18, 0.05, 18) }):Play()
 	TweenService:Create(edge, info, { Transparency = 1 }):Play()
-	CueBus.emit(if decoy then "Stone" else "Splash", v(pos.X, waterY, pos.Z), 0)
+	CueBus.emit(if decoy then "Stone" else "Splash", v(pos.X, waterY, pos.Z), 0, nil)
 	Debris:AddItem(marker, 3.1)
 	return marker
 end
@@ -502,7 +502,8 @@ local function burst(ray: Ray, launch: boolean, waterY: number, now: number)
 		CueBus.emit(
 			if launch then "Breach" else "Land",
 			point,
-			if launch then math.max(0, ray.began + ray.travel - now) else 0
+			if launch then math.max(0, ray.began + ray.travel - now) else 0,
+			ray.target + v(0, waterY, 0)
 		)
 	end
 end

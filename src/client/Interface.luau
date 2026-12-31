@@ -41,6 +41,8 @@ local routeHints = {
 	"주황 발판은 밟으면 가라앉아요.",
 	"물이 차면 청록 발판을 피하세요.",
 	"청록은 수위, 주황은 침하에 주의!",
+	"물이 차면 바깥 고리로 돌아가세요.",
+	"수문을 돌아 가운데에서 만나요.",
 }
 
 local tides: { [string]: { name: string, next: string, level: number, color: Color3 } } = {
@@ -197,10 +199,10 @@ local function lobbyView(root: Frame, send: (string, string?) -> ())
 	sonar(root)
 	label(root, "CO-OP   /   1–4", 78, 14, 160, 17, 12, mint, nil, Enum.Font.Code)
 	label(root, "해무 관측소", 76, 30, 190, 38, 29, white)
-	label(root, "v0.2.0", 237, 16, 81, 16, 13, muted, Enum.TextXAlignment.Right, Enum.Font.Code)
+	label(root, "v0.3.0", 237, 16, 81, 16, 13, muted, Enum.TextXAlignment.Right, Enum.Font.Code)
 	label(
 		root,
-		"네 수로를 건너 기록실의 숫자 네 개를 찍으세요.",
+		"수로 6곳을 건너 기록실의 숫자 4개를 찍으세요.",
 		20,
 		75,
 		302,
@@ -238,7 +240,7 @@ local function lobbyView(root: Frame, send: (string, string?) -> ())
 		table.insert(choices, option)
 	end
 	local description = label(root, "", 20, 254, 300, 23, 14, muted, Enum.TextXAlignment.Center)
-	local action = button(root, "", 20, 287, 300, 45, function()
+	local action = button(root, "", 20, 320, 300, 45, function()
 		if not host then
 			send("Ready", nil)
 		elseif available then
@@ -416,7 +418,7 @@ local function viewfinder(parent: Frame)
 	end
 end
 
-function Interface.new(send: (string, string?) -> ())
+function Interface.new(send: (string, string?) -> (), settings: (number, boolean) -> ())
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "ObservatoryHUD"
 	gui.ResetOnSpawn = false
@@ -455,9 +457,48 @@ function Interface.new(send: (string, string?) -> ())
 		return p
 	end
 	local mid = Enum.TextXAlignment.Center
-	local lobby = panel("Lobby", 340, 352, 3)
+	local lobby = panel("Lobby", 340, 382, 3)
+	local levelIndex, shake = 1, true
+	local gains = { 1, 0.45, 0 }
+	local badges = { "효과음    100%", "효과음    45%", "효과음    끔" }
+	local volume: TextButton
+	local motion: TextButton
+	local function refresh()
+		local reduced = game:GetService("GuiService").ReducedMotionEnabled
+			or game:GetService("VRService").VREnabled
+		local on = shake and not reduced
+		volume.Text = badges[levelIndex]
+		motion.Text = if reduced
+			then "화면 흔들림    제한"
+			elseif on then "화면 흔들림    켬"
+			else "화면 흔들림    끔"
+		motion.Interactable = not reduced
+		settings(gains[levelIndex], shake)
+	end
+	volume = button(lobby, "", 20, 280, 146, 30, function()
+		levelIndex = levelIndex % #gains + 1
+		refresh()
+	end)
+	motion = button(lobby, "", 174, 280, 146, 30, function()
+		shake = not shake
+		refresh()
+	end)
+	for _, option in { volume, motion } do
+		option.TextSize = 13
+		style(option, false)
+	end
+	game:GetService("GuiService"):GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(refresh)
+	refresh()
 	local drawLobby = lobbyView(lobby, send)
 	local mission = panel("Mission", 246, 66, 1)
+	local routeBars = {}
+	for i = 1, #routeHints do
+		local width = 222 / #routeHints
+		table.insert(
+			routeBars,
+			box(mission, "Route" .. i, 14 + (i - 1) * width, 58, width - 4, 3, steel, 1)
+		)
+	end
 	mission.AnchorPoint = Vector2.zero
 	mission.Position = xy(10, 8)
 	local stage = label(mission, "", 14, 8, 122, 22, 16, mint)
@@ -652,10 +693,13 @@ function Interface.new(send: (string, string?) -> ())
 				.. string.format("    %d초", seconds)
 		end
 		mission.Visible = active and not lock.Visible
-		local archive = s.stage == 5
+		local archive = s.stage == #routeHints + 1
 		watch.Visible = active and not lock.Visible
 		tide.Visible = active and not archive and not s.down
 		checkpoint.Visible = not archive
+		for i, bar in routeBars do
+			bar.BackgroundColor3 = if i < s.stage then mint elseif i == s.stage then amber else line
+		end
 		lives.Visible = not archive
 		timer.Position = xy(0, if archive then 16 else 4)
 		photos.Visible = active and not lock.Visible and archive
@@ -670,14 +714,15 @@ function Interface.new(send: (string, string?) -> ())
 		lives.Text = string.format("공동 복귀   %d", s.recoveries)
 		lives.TextColor3 = if s.recoveries == 0 then amber else mint
 		if archive then
-			stage.Text = "05    /    기록실"
+			stage.Text = string.format("%02d    /    기록실", #routeHints + 1)
 			hint.Text = if string.find(s.digits, "-", 1, true)
 				then "기둥 네 곳의 숫자를 촬영하세요."
 				else "01번부터 순서대로 입력하세요."
 		else
-			local section = math.clamp(s.stage or 1, 1, 4)
+			local section = math.clamp(s.stage or 1, 1, #routeHints)
 			stage.Text = string.format("%02d    /    제%d 수로", section, section)
-			checkpoint.Text = string.format("중계소   %d / 3", (s.checkpoint or 0))
+			checkpoint.Text =
+				string.format("중계소   %d / %d", (s.checkpoint or 0), #routeHints - 1)
 			checkpoint.TextColor3 = if (s.checkpoint or 0) > 0 then mint else muted
 			hint.Text = routeHints[section]
 			local wave = tides[s.tide] or tides.Low
