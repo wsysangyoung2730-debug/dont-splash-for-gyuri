@@ -144,7 +144,7 @@ function BasinArchitecture.build(make: PartMaker, lettering: Lettering)
 			wash.Color = accent:Lerp(rgb(231, 249, 255), 0.65)
 			wash.Angle = 102
 			wash.Range = 51
-			wash.Brightness = 1.65
+			wash.Brightness = 1.05
 			wash.Shadows = false
 			wash.Parent = strip
 			for _, s in sides do

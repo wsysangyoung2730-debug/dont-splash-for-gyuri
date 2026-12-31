@@ -364,8 +364,8 @@ local function mode(ray: Ray, nextMode: string)
 	end
 	local color = if nextMode == "lure" then GOLD elseif nextMode == "hunt" then RED else CYAN
 	ray.lamp.Color = color
-	ray.lamp.Range = if active then 21 else 14
-	ray.lamp.Brightness = if active then 4 else 0
+	ray.lamp.Range = if active then 12 else 8
+	ray.lamp.Brightness = if active then 1.35 else 0
 	for _, light in ray.lights do
 		light.Color = color
 	end

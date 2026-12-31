@@ -89,12 +89,14 @@ end
 -- Confirm real, loaded, advancing 3D voices, not just server messages.
 local heard: { [string]: boolean } = {}
 local voices = workspace:WaitForChild("LocalWaveEffects")
-voices.ChildAdded:Connect(function(item)
-	task.wait(0.13)
-	for _, voice in item:GetChildren() do
-		if voice:IsA("Sound") and voice.IsLoaded and voice.Playing and voice.TimePosition > 0 then
-			heard[item.Name .. voice.Name] = true
-		end
+voices.DescendantAdded:Connect(function(voice)
+	if not voice:IsA("Sound") then
+		return
+	end
+	task.wait(0.06)
+	local owner = voice.Parent
+	if owner and voice.IsLoaded and voice.Playing and voice.TimePosition > 0 then
+		heard[owner.Name .. voice.Name] = true
 	end
 end)
 if not player:GetAttribute("RunRoute") then
@@ -108,15 +110,14 @@ for _, key in
 		"BreachWave_air",
 		"BreachWave_thud",
 		"BreachWave_wave",
+		"BreachWave_skip",
 		"LandWave_water",
 		"LandWave_thud",
 	}
 do
-	if not heard[key] then
-		warn("[Audio] FAIL missing playback of " .. key)
-	end
+	assert(heard[key], "[Audio] FAIL missing playback of " .. key)
 end
-print("[Audio] Completed eight spatial voice checks")
+print("[Audio] PASS nine spatial voice checks")
 local character = player.Character or player.CharacterAdded:Wait()
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 local humanoid = character:WaitForChild("Humanoid") :: Humanoid

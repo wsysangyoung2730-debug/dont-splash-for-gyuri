@@ -33,7 +33,8 @@ local Observatory = {}
 
 local function lightScene()
 	Lighting.ClockTime = 14.65
-	Lighting.Brightness = 2.25
+	Lighting.Brightness = 1.95
+	Lighting.ExposureCompensation = -0.28
 	Lighting.Ambient = rgb(115, 141, 169)
 	Lighting.OutdoorAmbient = rgb(120, 149, 166)
 	Lighting.FogColor = rgb(101, 174, 196)
@@ -43,8 +44,8 @@ local function lightScene()
 	Lighting.EnvironmentSpecularScale = 0.7
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "BeaconGlow"
-	bloom.Intensity = 0.36
-	bloom.Size = 27
+	bloom.Intensity = 0.14
+	bloom.Size = 19
 	bloom.Threshold = 0.95
 	bloom.Parent = Lighting
 end
@@ -218,7 +219,7 @@ function Observatory.build(): Map
 		"Flood",
 		V(width, 2, length),
 		V(0, Channels.low - 1, midZ),
-		rgb(6, 166, 203),
+		rgb(7, 130, 166),
 		Enum.Material.Glass,
 		true
 	)
@@ -226,7 +227,7 @@ function Observatory.build(): Map
 	local surface = water:Clone()
 	surface.Name = "TideSurface"
 	surface.CanCollide, surface.CanQuery, surface.CanTouch = false, false, false
-	surface.Reflectance = 0.15
+	surface.Reflectance = 0.08
 	surface.CastShadow = false
 	surface.Parent = world
 	water.Transparency = 1
