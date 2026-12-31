@@ -8,6 +8,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 
 local Project = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Project"))
+local Effects = require(script.Parent:WaitForChild("WaveEffects"))
 local Interface = require(script.Parent:WaitForChild("Interface"))
 local remote = ReplicatedStorage:WaitForChild("TidalLink") :: RemoteEvent
 local player = Players.LocalPlayer
@@ -33,7 +34,7 @@ local function send(action: string, data: string?)
 	end
 end
 
-local ui = Interface.new(send)
+local ui = Interface.new(send, Effects.settings)
 local function view(at: Vector3)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -87,6 +88,7 @@ end
 local function onState(s: any)
 	active = s.playing and s.phase == "Playing"
 	down = s.down
+	Effects.active(active)
 	if phase ~= s.phase then
 		phase = s.phase
 		if phase == "Lobby" or phase == "Countdown" then

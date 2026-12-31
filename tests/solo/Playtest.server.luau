@@ -21,23 +21,71 @@ local function untilTrue(tag: string, timeout: number, predicate: () -> boolean)
 	error("Playtest timed out: " .. tag)
 end
 
+-- Advance the server simulation in ordinary heartbeat-sized steps, even when
+-- probing an exact instant such as the last frame before impact.
+local function advance(pack: Hunter.Pack, seconds: number, waterY: number)
+	local ticks = math.ceil(seconds / 0.05)
+	for _ = 1, ticks do
+		pack:step(seconds / ticks, waterY)
+	end
+end
+
+local function strike(pack: Hunter.Pack, index: number, target: Vector3, waterY: number)
+	local ray = pack.rays[index]
+	advance(pack, 0.2, waterY)
+	assert(ray.body:GetPivot().Position.Y < waterY, "patrol must stay submerged")
+	assert(pack:distance(ray.pos) >= 4.8, "no collisions below the surface")
+	assert(pack:noise(target, false) and ray.mode == "hunt", "hear a splash in own channel")
+	for _, other in pack.rays do
+		assert(other == ray or other.mode ~= "hunt", "no cross-channel pursuit")
+	end
+	assert(ray.travel <= 1.3, "dash duration")
+	advance(pack, ray.travel * 0.5, waterY)
+	assert(ray.body:GetPivot().Position.Y > waterY + 3, "breach visibly clears the surface")
+	assert(pack:distance(ray.pos) >= 4.8, "no airborne capture")
+	assert(not pack:noise(target + v(3, 0, 0), false), "footsteps cannot redirect an active dash")
+	advance(pack, ray.travel * 0.5 - 0.01, waterY)
+	assert(pack:distance(target) >= 4.8, "no capture before impact")
+	advance(pack, 0.02, waterY)
+	assert(pack:distance(target) < 0.1, "dash lands on the exact splash")
+	assert(ray.body:GetPivot().Position.Y > waterY, "visible at impact")
+	advance(pack, 1.6, waterY)
+	assert(ray.body:GetPivot().Position.Y < waterY, "dive after landing")
+	assert(pack:distance(target) >= 4.8, "no residual damage after dive")
+end
+
 local function surge()
 	assert(Channels.tide(8) == "Rising" and Channels.tide(17) == "Falling", "tide transitions")
 	assert(Channels.tide(21) == "Low" and Channels.tide(12) == "High", "tide cycle")
-	assert(Channels.aim(-162, 1) == 2 and Channels.aim(-162, -1) == 3, "throw from pier")
+	assert(#Channels.bounds == 6 and #map.checkpoints == 5, "six basins and five relays")
+	assert(map.water.Size.X >= 128 and map.exit.Position.Z < -700, "expanded basin and archive")
+	for index, pier in map.checkpoints do
+		assert(Channels.at(pier.Z) == nil, "dry relay")
+		assert(
+			Channels.aim(pier.Z, 1) == index and Channels.aim(pier.Z, -1) == index + 1,
+			"throw from either side of relay"
+		)
+	end
 	local root = Instance.new("Folder")
 	local pack = Hunter.new(root, 1, 14)
-	local point = v(23, 0, -52)
-	assert(pack:noise(point, false) and #pack.rays == 4, "per-channel population")
-	assert(pack.rays[1].mode == "hunt" and pack.rays[2].mode == "idle", "isolated hunt")
-	for _ = 1, 26 do
-		pack:step(0.05, Channels.low)
-	end
-	assert(pack:distance(point) < 0.1, "dash reaches splash within 1.3 seconds")
-	assert(pack:noise(point, true) and not pack:noise(point, false), "lure priority")
+	assert(
+		#pack.rays == 6 and not pack:noise(map.checkpoints[5], false),
+		"population and dry relay"
+	)
+	-- A splash on a submerged hunter must still receive the full warning.
+	strike(pack, 1, pack.rays[1].pos, Channels.low)
+	local stone = v(23, 0, -52)
+	assert(pack:noise(stone, true) and not pack:noise(stone, false), "lure priority")
+	advance(pack, 1.4, Channels.low)
+	assert(pack:distance(stone) >= 4.8, "a lure never captures its thrower")
 	pack:destroy()
+	local fast = Hunter.new(root, 1, 21)
+	strike(fast, 5, v(48, 0, -451), Channels.high)
+	strike(fast, 6, v(-48, 0, -645), Channels.low)
+	fast:destroy()
+	assert(#root:GetChildren() == 0, "remove rays and effects")
 	root:Destroy()
-	print("[Playtest] PASS tide clock, separate channels and dash speed")
+	print("[Playtest] PASS six channels, near and distant breaches, impact timing, dive and lure")
 end
 
 local function run()
@@ -73,7 +121,10 @@ local function run()
 	move(map.start)
 	task.wait(2.6)
 	print("[Playtest] PASS countdown, decoy and lure immunity")
+	-- Let the first high tide arrive before the live splash and audio check.
+	task.wait(7)
 	move(v(-17, 3, -52))
+	assert(member.downUntil == 0, "player has time to evade the first breach")
 	untilTrue("captured after splash", 12, function()
 		return member.downUntil > 0
 	end)
@@ -101,8 +152,9 @@ local function run()
 		return tile.CanCollide
 	end)
 	print("[Playtest] PASS sinking tile and return")
+	move(map.cameras[1].Position + v(0, 0, 4))
 	Match.interact(p, 1)
-	assert(table.concat(session.digits) == "----", "reject remote shot")
+	assert(table.concat(session.digits) == "----", "no archive shortcut before all relays")
 	move(map.checkpoints[3])
 	assert(session.checkpoint == 1, "cannot skip intermediate checkpoint")
 	move(map.checkpoints[2])
@@ -111,13 +163,25 @@ local function run()
 	assert(session.checkpoint == 2, "no checkpoint regression")
 	move(map.checkpoints[3])
 	assert(session.checkpoint == 3, "third checkpoint")
-	move(v(24, 4, -269))
-	untilTrue("fourth channel hunter", 4, function()
+	move(map.checkpoints[5])
+	assert(session.checkpoint == 3, "cannot skip new relay")
+	move(map.checkpoints[4])
+	assert(session.checkpoint == 4, "fourth checkpoint")
+	move(map.checkpoints[5])
+	assert(session.checkpoint == 5, "fifth checkpoint")
+	Match.interact(p, 1)
+	assert(table.concat(session.digits) == "----", "reject remote shot after all relays")
+	move(v(-56, 4, -636))
+	assert(root.Position.X < -50, "outer channel is playable")
+	untilTrue("outer edge hunter", 4, function()
 		return member.downUntil > 0
 	end)
 	Match.request(p, "Recover", nil)
 	task.wait(0.5)
-	assert(math.abs(root.Position.Z - map.checkpoints[3].Z) < 3, "return to latest pier")
+	assert(
+		math.abs(root.Position.Z - map.checkpoints[5].Z) < 3 and session.recoveries == 3,
+		"return to latest pier"
+	)
 	print("[Playtest] PASS sequential relays and last-pier recovery")
 	-- Use the post-recovery shield while moving the tide clock over the same tile.
 	local h = assert(c:FindFirstChildOfClass("Humanoid"))
@@ -162,7 +226,8 @@ local function run()
 		session.phase == "Lobby"
 			and session.secret == ""
 			and map.gate.Position.Y < 7
-			and session.checkpoint == 0,
+			and session.checkpoint == 0
+			and not map.model:FindFirstChild("EchoHunters"),
 		"reset state"
 	)
 	print("[Playtest] PASS restart and cleanup")
@@ -175,14 +240,20 @@ local function run()
 	end)
 	task.wait(0.8)
 	p:SetAttribute("RunRoute", true)
-	untilTrue("dry crossing", 42, function()
-		return session.checkpoint == 3
-			and root.Position.Z < -300
+	local archiveZ = -Channels.archive
+	untilTrue("dry crossing", 110, function()
+		return session.checkpoint == 5
+			and root.Position.Z < archiveZ
 			and root.Position.Y > 1
 			and session.recoveries == 1
 	end)
 	task.wait(0.75)
-	assert(session.phase == "Playing" and root.Position.Z < -298, "land in the archive")
+	assert(
+		session.phase == "Playing"
+			and root.Position.Z < archiveZ
+			and session.members[p.UserId].downUntil == 0,
+		"land in the archive"
+	)
 	print("[Playtest] PASS hard route and shared checkpoint")
 end
 

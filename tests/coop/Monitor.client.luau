@@ -7,6 +7,7 @@ if not game:GetService("RunService"):IsStudio() then
 end
 local link = RS:WaitForChild("TidalLink") :: RemoteEvent
 local monitor = RS:WaitForChild("TestReceipts") :: RemoteEvent
+local waves = RS:WaitForChild("WaveCues") :: RemoteEvent
 local player = Players.LocalPlayer
 local ui = player:WaitForChild("PlayerGui"):WaitForChild("ObservatoryHUD"):WaitForChild("SafeArea")
 local sent: { [string]: boolean } = {}
@@ -18,6 +19,35 @@ local function receipt(key: string)
 	print("[Crew] " .. key)
 	monitor:FireServer(key)
 end
+
+-- One ray attacks the stationary host in easy mode. Both players should
+-- receive the same events in order, even if a listener attenuates the sound.
+local sequence = { "Splash", "Breach", "Land" }
+local nextCue = 1
+local lastStamp = 0
+local splash = Vector3.zero
+waves.OnClientEvent:Connect(function(kind: string, point: Vector3, duration: number, stamp: number)
+	if sent.attack then
+		return
+	end
+	assert(
+		kind == sequence[nextCue],
+		"first strike expected " .. tostring(sequence[nextCue]) .. ", got " .. kind
+	)
+	assert(stamp >= lastStamp, "cue timestamps went backwards")
+	if kind == "Splash" then
+		splash = point
+	elseif kind == "Breach" then
+		assert(duration > 0 and duration <= 1.3, "missing dash duration")
+		assert((point - splash).Magnitude > 8, "breach must precede the impact point")
+	else
+		assert((point - splash).Magnitude < 1, "impact must return to the splash")
+		receipt("attack")
+	end
+	lastStamp = stamp
+	nextCue += 1
+end)
+
 local function visible(name: string): boolean
 	local part = ui:FindFirstChild(name)
 	return if part and part:IsA("Frame") then part.Visible else false
@@ -40,8 +70,20 @@ link.OnClientEvent:Connect(function(kind: string, s: any)
 			link:FireServer("Start")
 		end
 	elseif s.phase == "Playing" then
-		if s.checkpoint == 3 then
-			receipt("checkpoint")
+		if s.checkpoint == 5 and visible("Mission") and visible("Tide") then
+			local mission = ui:FindFirstChild("Mission") :: Frame
+			for _, label in mission:GetChildren() do
+				if
+					label:IsA("TextLabel")
+					and label.Visible
+					and label.Text:match("중계소%s*5%s*/%s*5")
+				then
+					receipt("checkpoint")
+				end
+			end
+			if s.recoveries == 4 and s.stage == 6 and not s.down and not s.roster[2].down then
+				receipt("return")
+			end
 		end
 		if visible("Mission") then
 			receipt("mission")
@@ -49,7 +91,7 @@ link.OnClientEvent:Connect(function(kind: string, s: any)
 		if s.down and visible("Rescue") then
 			receipt("down")
 		end
-		if s.roster[1].down and not s.down and visible("Alert") then
+		if (s.roster[1].down or s.roster[2].down) and not s.down and visible("Alert") then
 			receipt("alert")
 		end
 		if s.digits == "0716" and visible("Photos") then

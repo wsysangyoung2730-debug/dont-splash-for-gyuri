@@ -1,6 +1,8 @@
 --!strict
 -- 해무 관측소. High piers are at y = 0. The turquoise shortcuts sit 0.85 studs lower.
 local Channels = require(script.Parent.Channels)
+local Passages = require(script.Parent.Passages)
+local BasinArchitecture = require(script.Parent.BasinArchitecture)
 local Lighting = game:GetService("Lighting")
 local V = Vector3.new
 local CF = CFrame.new
@@ -11,7 +13,7 @@ local metal, light = Enum.Material.Metal, Enum.Material.Neon
 local navy, iron, zinc = rgb(20, 39, 54), rgb(48, 79, 90), rgb(114, 148, 146)
 local foam, mint, teal = rgb(228, 248, 250), rgb(91, 255, 225), rgb(21, 125, 127)
 local brass, honey, rust = rgb(215, 122, 46), rgb(255, 188, 85), rgb(189, 71, 50)
-local porcelain, grout, lagoon = rgb(202, 225, 224), rgb(95, 146, 156), rgb(12, 186, 184)
+local porcelain = rgb(202, 225, 224)
 local sides = { -1, 1 }
 
 export type Map = {
@@ -30,19 +32,20 @@ export type Map = {
 local Observatory = {}
 
 local function lightScene()
-	Lighting.ClockTime = 16.6
-	Lighting.Brightness = 2.25
-	Lighting.Ambient = rgb(90, 113, 136)
+	Lighting.ClockTime = 14.65
+	Lighting.Brightness = 1.95
+	Lighting.ExposureCompensation = -0.28
+	Lighting.Ambient = rgb(115, 141, 169)
 	Lighting.OutdoorAmbient = rgb(120, 149, 166)
-	Lighting.FogColor = rgb(130, 196, 220)
-	Lighting.FogStart = 25
-	Lighting.FogEnd = 187
+	Lighting.FogColor = rgb(101, 174, 196)
+	Lighting.FogStart = 46
+	Lighting.FogEnd = 200
 	Lighting.EnvironmentDiffuseScale = 0.45
 	Lighting.EnvironmentSpecularScale = 0.7
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "BeaconGlow"
-	bloom.Intensity = 0.36
-	bloom.Size = 27
+	bloom.Intensity = 0.14
+	bloom.Size = 19
 	bloom.Threshold = 0.95
 	bloom.Parent = Lighting
 end
@@ -59,7 +62,7 @@ local function lettering(face: BasePart, text: string, color: Color3, front: boo
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = if front then Enum.NormalId.Front else Enum.NormalId.Back
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 42
+	gui.PixelsPerStud = 28
 	gui.LightInfluence = 0
 	gui.MaxDistance = 120
 	gui.Parent = face
@@ -207,11 +210,16 @@ function Observatory.build(): Map
 		round("Hub", 1.05, 0.3, centre + V(0, 0, 1.36), brass, true)
 	end
 
+	-- All decks, boundary planes and the fixed collision floor span the entire site.
+	local width, half = Channels.halfWidth * 2, Channels.halfWidth
+	local archive = Channels.archive
+	local endDepth = archive + 61
+	local midZ, length = (15 - endDepth) / 2, endDepth + 15
 	local water = part(
 		"Flood",
-		V(68, 2, 380),
-		V(0, Channels.low - 1, -171),
-		rgb(8, 148, 227),
+		V(width, 2, length),
+		V(0, Channels.low - 1, midZ),
+		rgb(7, 130, 166),
 		Enum.Material.Glass,
 		true
 	)
@@ -219,72 +227,53 @@ function Observatory.build(): Map
 	local surface = water:Clone()
 	surface.Name = "TideSurface"
 	surface.CanCollide, surface.CanQuery, surface.CanTouch = false, false, false
-	surface.Reflectance = 0.1
+	surface.Reflectance = 0.08
 	surface.CastShadow = false
 	surface.Parent = world
 	water.Transparency = 1
 	water.CastShadow = false
-	barrier(V(0, 15, 15.5), V(66, 45, 1))
-	barrier(V(0, 15, -359.5), V(66, 45, 1))
-	barrier(V(0, 15, -14), V(66, 45, 1))
+	barrier(V(0, 15, 15.5), V(width, 45, 1))
+	barrier(V(0, 15, -endDepth - 0.5), V(width, 45, 1))
+	barrier(V(0, 15, -14), V(width, 45, 1))
 	for _, s in sides do
-		barrier(V(32.5 * s, 15, -172), V(1, 45, 378))
-		part("SeaWall", V(1.6, 9, 378), V(33 * s, -0.5, -172), iron, Enum.Material.Concrete)
-		part(
-			"CopperMain",
-			V(379, 1.1, 1.1),
-			CF(31.68 * s, 2, -172) * turn(0, math.pi / 2, 0),
-			brass
-		).Shape =
-			Enum.PartType.Cylinder
-		for i = 0, 14 do
-			local z = -i * 24
-			local x = 31 * s
-			part("Pier", V(2, 17, 3), V(x, 4, z), navy)
-			part("Head", V(2.5, 1, 3.4), V(x, 12.3, z), zinc)
-			part(
-				"Lens",
-				V(0.12, 6, 0.45),
-				V(x - 1.1 * s, 6.4, z),
-				if i % 3 == 0 then honey else mint,
-				light
-			)
-			part("Marker", V(0.17, 0.55, 3.1), V(x - 1.05 * s, 0.7, z), brass)
-			-- Broken silhouettes beyond the sea wall.
-			local height = 14 + (7 * i + 3 * s) % 19
-			part(
-				"Silo",
-				V(9, height, 12),
-				V((43 + i % 3 * 6) * s, height / 2 - 3, z - 8),
-				navy,
-				Enum.Material.Concrete
-			)
-			round("Vent", 3.5, height + 6, V((43 + i % 3 * 6) * s, height / 2, z - 8), iron)
-		end
+		barrier(V((half + 0.5) * s, 15, midZ), V(1, 45, length))
 	end
-	local random = Random.new(470)
-	for _ = 1, 80 do
-		local pos = V(random:NextNumber(-29, 29), -2.56, random:NextNumber(-298, -31))
-		local glint = part("Ripple", V(random:NextNumber(0.7, 3.3), 0.035, 0.085), pos, mint, light)
-		glint.Transparency = 0.66
-		glint.Massless = true
-		local joint = Instance.new("WeldConstraint")
-		joint.Part0, joint.Part1 = surface, glint
-		joint.Parent = glint
-		glint.Anchored = false
-	end
+	BasinArchitecture.build(part, lettering)
+
+	-- A particle field stays with the tide without replicating hundreds of
+	-- independently moving glints. The sheet conceals sleeping hunters.
+	local glints = Instance.new("ParticleEmitter")
+	glints.Name = "Caustics"
+	glints.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	glints.Color = ColorSequence.new(mint, foam)
+	glints.LightEmission = 0.65
+	glints.Lifetime = NumberRange.new(1, 2)
+	glints.Rate = 195
+	glints.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.55, 1.8),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	glints.Transparency = NumberSequence.new(0.35, 0.78)
+	glints.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	glints.LockedToPart = true
+	glints.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	glints.Speed = NumberRange.new(0.08, 0.12)
+	glints.Parent = surface
 
 	local function deck(z: number, depth: number)
-		part("Deck", V(64, 3.8, depth), V(0, -1.9, z), porcelain, Enum.Material.SmoothPlastic, true)
-		for x = -28, 28, 4 do
-			part("Grout", V(0.05, 0.025, depth), V(x, 0, z), grout)
-		end
-		for offset = 4, depth - 1, 4 do
-			part("Grout", V(64, 0.025, 0.05), V(0, 0, z - depth / 2 + offset), grout)
-		end
+		part(
+			"Deck",
+			V(width, 3.8, depth),
+			V(0, -1.9, z),
+			porcelain,
+			Enum.Material.CeramicTiles,
+			true
+		)
 		for _, s in sides do
-			part("Lip", V(64, 0.55, 0.16), V(0, -0.48, z + s * depth / 2), teal)
+			part("Lip", V(width, 0.55, 0.16), V(0, -0.48, z + s * depth / 2), teal)
 			part("Track", V(0.28, 0.04, depth), V(19 * s, 0.025, z), teal)
+			part("WharfEdge", V(width, 0.025, 0.21), V(0, 0.013, z + s * (depth / 2 - 0.25)), navy)
 			for i = -3, 3 do
 				part(
 					"Hazard",
@@ -296,23 +285,19 @@ function Observatory.build(): Map
 			end
 		end
 	end
-	deck(1.5, 27)
-	deck(-24.5, 13)
+	deck(0.5, 29)
+	deck(-22.5, 17)
 
-	for _, pos in checkpoints do
-		deck(pos.Z, 16)
+	for i, pos in checkpoints do
+		deck(pos.Z, Channels.bounds[i + 1].near - Channels.bounds[i].far)
 	end
-	deck(-328.5, 61)
+	deck(-archive - 30.5, 61)
 	arrow(V(0, 0, -8), V(0, 0, -24), 1, mint)
-	arrow(V(0, 0, -26), V(0, 0, -39), 1.34, mint)
-	arrow(V(0, 0, -165), V(0, 0, -178), 1.4, mint)
-	arrow(V(0, 0, -237), V(0, 0, -250), 1.4, mint)
 	for _, s in sides do
-		arrow(V(3.7 * s, 0, -93), V(5 * s, 0, -106), 1.2, mint)
-		arrow(V(5 * s, 0, -304), V(17 * s, 0, -312), 1.3, honey)
+		arrow(V(5 * s, 0, -archive - 6), V(17 * s, 0, -archive - 14), 1.3, honey)
 	end
-	arrow(V(0, 0, -325), V(0, 0, -342), 1.3, mint)
-	arrow(V(0, 0, -336), V(0, 0, -342), 1.2, mint)
+	arrow(V(0, 0, -archive - 27), V(0, 0, -archive - 44), 1.3, mint)
+	arrow(V(0, 0, -archive - 38), V(0, 0, -archive - 44), 1.2, mint)
 	round("MarshallingRing", 12, 0.05, V(0, 0.025, 0), mint, false, light)
 	round("Inlay", 11.6, 0.06, V(0, 0.04, 0), navy)
 	round("Inset", 9.6, 0.08, V(0, 0.05, 0), iron)
@@ -362,110 +347,7 @@ function Observatory.build(): Map
 	panel("T I D A L    /    S U R V E Y     0 7", 17, 1.24, V(0, 10.98, -12.22), honey)
 	dial(0, 18.7, -14)
 
-	-- Directions are calculated from real landing centres. Teal arrows point to
-	-- the low passage; amber arrows aim at a breakaway; mint marks a high float.
-	local function float(
-		x: number,
-		z: number,
-		nextX: number,
-		nextZ: number,
-		kind: string?,
-		alternate: number?
-	)
-		local low, brittle = kind == "low", kind == "fragile"
-		local y = if low then -0.85 else 0
-		local top = V(x, y, z)
-		local moving: BasePart? = nil
-		if brittle then
-			local plate = part(
-				"Breakaway",
-				V(8, 1, 7),
-				top - V(0, 0.5, 0),
-				brass,
-				Enum.Material.DiamondPlate,
-				true
-			)
-			table.insert(fragile, plate)
-			moving = plate
-		else
-			part(
-				if low then "LowFloat" else "Float",
-				V(9, 1.8, 8),
-				top - V(0, 0.9, 0),
-				if low then lagoon else porcelain,
-				Enum.Material.SmoothPlastic,
-				true
-			)
-			part(
-				"LeadingEdge",
-				V(8.5, 0.24, 0.19),
-				top + V(0, -0.16, 4),
-				if low then lagoon else mint,
-				light
-			)
-			for _, s in sides do
-				part("Joint", V(0.07, 0.03, 8), top + V(3 * s, 0, 0), if low then teal else grout)
-				part("Joint", V(9, 0.03, 0.07), top + V(0, 0, 2.7 * s), if low then teal else grout)
-			end
-		end
-		local function guide(aim: number, offset: number, size: number)
-			local ink = mint
-			if
-				nextZ == -117
-				or nextZ == -139
-				or (nextZ == -261 and aim > 0)
-				or (nextZ == -283 and aim < 0)
-			then
-				ink = honey
-			elseif
-				(nextZ == -189 or nextZ == -211) and aim > 0
-				or nextZ == -261
-				or nextZ == -283
-			then
-				ink = rgb(86, 196, 255)
-			end
-			arrow(top + V(offset, 0, 0), V(aim, 0, nextZ), size, ink, moving)
-		end
-		if alternate then
-			guide(nextX, -2.18, 0.66)
-			guide(alternate, 2.18, 0.66)
-		else
-			guide(nextX, 0, 1)
-		end
-	end
-
-	-- A mirrored introductory path, then a split chain of breakaways.
-	float(0, -39, -6, -50.5, nil, 6)
-	for _, s in sides do
-		float(6 * s, -50.5, 11 * s, -62.5)
-		float(11 * s, -62.5, 6 * s, -74)
-		float(6 * s, -74, 0, -90)
-		float(5 * s, -106, 10 * s, -117)
-		float(10 * s, -117, 14 * s, -128, "fragile")
-		float(14 * s, -128, 9 * s, -139)
-		float(9 * s, -139, 5 * s, -148, "fragile")
-		float(5 * s, -148, 0, -162)
-	end
-	float(0, -128, -9, -139, nil, 9)
-
-	-- High ground on the left; the right-hand causeway floods with the tide.
-	float(0, -178, -6, -189, nil, 6)
-	for _, s in sides do
-		local low = if s > 0 then "low" else nil
-		float(6 * s, -189, 11 * s, -200, low)
-		float(11 * s, -200, 6 * s, -211)
-		float(6 * s, -211, 0, -220, low)
-	end
-	float(0, -220, 0, -234)
-
-	-- Two alternating decisions. Change sides on the centre island to stay dry.
-	float(0, -250, -6, -261, nil, 6)
-	float(-6, -261, 0, -272, "low")
-	float(6, -261, 0, -272, "fragile")
-	float(0, -272, -6, -283, nil, 6)
-	float(-6, -283, 0, -292, "fragile")
-	float(6, -283, 0, -292, "low")
-	float(0, -292, 0, -306)
+	Passages.build(world, fragile, arrow)
 
 	for _, z in { -49, -72, -112, -138, -185, -213, -254, -282 } do
 		for _, s in sides do
@@ -491,10 +373,28 @@ function Observatory.build(): Map
 		panel(subtitle, 32, 1.4, V(0, 11.61, z + 1.84), honey)
 	end
 
-	span(-90, "02   /   부표 정비소", "주황 발판을 밟으면 바로 뛰세요")
-	span(-162, "03   /   조위 관측로", "물이 차면 왼쪽 흰 발판으로")
-	span(-234, "04   /   교차 수문", "만조에는 오른쪽 먼저, 그다음 왼쪽")
-	span(-301, "05   /   기록실", "관측기 네 대의 숫자를 촬영하세요")
+	span(
+		checkpoints[1].Z,
+		"02   /   부표 정비소",
+		"주황 발판을 밟으면 바로 뛰세요"
+	)
+	span(checkpoints[2].Z, "03   /   조위 관측로", "물이 차면 왼쪽 흰 발판으로")
+	span(
+		checkpoints[3].Z,
+		"04   /   교차 수문",
+		"만조에는 오른쪽 먼저, 그다음 왼쪽"
+	)
+	span(
+		checkpoints[4].Z,
+		"05   /   나선 취수장",
+		"중앙 지름길이 잠기면 바깥으로"
+	)
+	span(
+		checkpoints[5].Z,
+		"06   /   심해 방수로",
+		"양쪽 수문을 돌아 중앙에서 합류"
+	)
+	span(-archive - 3, "07   /   기록실", "관측기 네 대의 숫자를 촬영하세요")
 	for _, s in sides do
 		-- Amber filters, oversized tide dials and red spillway vanes distinguish
 		-- the three piers without intruding on the central jump lanes.
@@ -513,7 +413,14 @@ function Observatory.build(): Map
 
 	-- Four numbered stations, clockwise from the near left. The large
 	-- medallion shows the station ID only. The server owns all photo clues.
-	for i, point in { V(-17, 0, -312), V(-17, 0, -333), V(17, 0, -333), V(17, 0, -312) } do
+	for i, point in
+		{
+			V(-17, 0, -archive - 14),
+			V(-17, 0, -archive - 35),
+			V(17, 0, -archive - 35),
+			V(17, 0, -archive - 14),
+		}
+	do
 		local id = string.format("%02d", i)
 		round("Pad", 9, 0.05, point, mint, false, light)
 		round("Pad", 8.7, 0.07, point, teal)
@@ -541,28 +448,29 @@ function Observatory.build(): Map
 	end
 
 	for _, s in sides do
-		local x = 19 * s
-		part("Bulkhead", V(26, 23, 3), V(x, 10, -348), navy, nil, true)
-		part("DoorFrame", V(0.5, 13, 0.5), V(6.2 * s, 6, -346.42), honey, light)
-		for i = 1, 5 do
-			local edge = V((7.5 + 4.7 * (i - 1)) * s, 9.7, -346.27)
+		local x = (half + 6) / 2 * s
+		part("Bulkhead", V(half - 6, 23, 3), V(x, 10, -archive - 50), navy, nil, true)
+		part("DoorFrame", V(0.5, 13, 0.5), V(6.2 * s, 6, -archive - 48.42), honey, light)
+		for i = 1, 12 do
+			local edge = V((7.5 + 4.7 * (i - 1)) * s, 9.7, -archive - 48.27)
 			part("Rib", V(0.8, 20, 0.8), edge, iron)
 			part("Window", V(3.3, 7, 0.4), edge + V(2.3 * s, 2, 0), teal)
 			part("Lamp", V(2.2, 0.34, 0.55), edge + V(2.3 * s, 5, 0), mint, light)
 		end
-		part("ExitGuide", V(0.3, 0.05, 15), V(s * 4, 0.04, -350), mint, light)
+		part("ExitGuide", V(0.3, 0.05, 15), V(s * 4, 0.04, -archive - 52), mint, light)
 	end
-	part("Lintel", V(12, 10, 3), V(0, 17, -348), navy, nil, true)
-	panel("탈 출   /   EXIT", 11.8, 2.55, V(0, 13.55, -346.25), foam)
-	dial(0, 19.4, -346)
-	local gate = part("Gate", V(12, 12, 2.6), V(0, 6, -348), iron, Enum.Material.DiamondPlate, true)
+	part("Lintel", V(12, 10, 3), V(0, 17, -archive - 50), navy, nil, true)
+	panel("탈 출   /   EXIT", 11.8, 2.55, V(0, 13.55, -archive - 48.25), foam)
+	dial(0, 19.4, -archive - 48)
+	local gate =
+		part("Gate", V(12, 12, 2.6), V(0, 6, -archive - 50), iron, Enum.Material.DiamondPlate, true)
 	lettering(gate, "07", zinc)
-	part("ConsoleStand", V(2.6, 2.7, 1.65), V(0, 1.35, -342), navy)
-	local exit = part("Keypad", V(4.6, 2.7, 1.8), V(0, 3.31, -342), teal)
+	part("ConsoleStand", V(2.6, 2.7, 1.65), V(0, 1.35, -archive - 44), navy)
+	local exit = part("Keypad", V(4.6, 2.7, 1.8), V(0, 3.31, -archive - 44), teal)
 	exit.CanQuery = true
 	lettering(exit, "암호 입력", foam)
-	lamp(part("Socket", V(4.65, 0.21, 1.82), V(0, 4.7, -342), honey, light), honey, 13)
-	part("Beyond", V(14, 13, 0.5), V(0, 6, -359), mint, light)
+	lamp(part("Socket", V(4.65, 0.21, 1.82), V(0, 4.7, -archive - 44), honey, light), honey, 13)
+	part("Beyond", V(14, 13, 0.5), V(0, 6, -archive - 61), mint, light)
 
 	world.Parent = workspace
 	return {

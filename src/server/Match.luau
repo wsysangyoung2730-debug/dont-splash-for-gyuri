@@ -268,7 +268,12 @@ local function checkBody(p: Player, now: number)
 		return
 	end
 	local pos = root.Position
-	if pos.Y < -9 or math.abs(pos.X) > 34 or pos.Z > -14 or pos.Z < -362 then
+	if
+		pos.Y < -9
+		or math.abs(pos.X) > Channels.halfWidth + 2
+		or pos.Z > -14
+		or pos.Z < -Channels.archive - 64
+	then
 		place(p, map.checkpoints[round.checkpoint] or map.start)
 		return
 	end

@@ -179,11 +179,12 @@ end
 local function landing(from: Vector3, heading: Vector3): Vector3?
 	local aim = from + heading * 26
 	local channel = Channels.bounds[Channels.aim(from.Z, heading.Z)]
+	local edge = Channels.halfWidth - 2
 	local low, high = 1 - channel.far, -1 - channel.near
 	local side = Vector3.new(-heading.Z, 0, heading.X)
 	for _, offset in { 0, 5, -5, 10, -10, 15, -15 } do
 		local test = aim + side * offset
-		local above = Vector3.new(math.clamp(test.X, -30, 30), 5, math.clamp(test.Z, low, high))
+		local above = Vector3.new(math.clamp(test.X, -edge, edge), 5, math.clamp(test.Z, low, high))
 		local hit = workspace:Raycast(above, Vector3.new(0, -10, 0), params)
 		if hit and hit.Instance == world.water then
 			return hit.Position
