@@ -21,7 +21,7 @@ type State = {
 	elapsed: number,
 	reason: string,
 	recoveries: number,
-	checkpoint: boolean,
+	checkpoint: number,
 	digits: { string },
 	secret: string,
 	best: { [string]: number },
@@ -41,7 +41,7 @@ function Round.new(): Session
 		elapsed = 0,
 		reason = "",
 		recoveries = modes.Easy.lives,
-		checkpoint = false,
+		checkpoint = 0,
 		digits = { "-", "-", "-", "-" },
 		secret = "",
 		best = {},
@@ -68,7 +68,7 @@ function Round.reset(self: Session)
 	self.reason, self.secret = "", ""
 	self.started, self.elapsed, self.deadline = 0, 0, 0
 	self.recoveries = self:settings().lives
-	self.checkpoint = false
+	self.checkpoint = 0
 	self.generation += 1
 	table.clear(self.members)
 	table.clear(self.order)
