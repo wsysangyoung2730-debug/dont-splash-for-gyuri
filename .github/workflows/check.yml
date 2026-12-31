@@ -1,0 +1,34 @@
+name: Rojo checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rokit and pinned tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.rokit/bin"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-linux-x86_64.zip \
+            -o "$RUNNER_TEMP/rokit.zip"
+          echo "951a7f3ec3d2a5e021fd1867d32f69f010ee4c2927f644b759578afc59c65fc0  $RUNNER_TEMP/rokit.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/rokit.zip" -d "$HOME/.rokit/bin"
+          export PATH="$HOME/.rokit/bin:$PATH"
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          rokit trust rojo-rbx/rojo JohnnyMorganz/StyLua Kampfkarren/selene
+          rokit install
+      - name: Build and check
+        run: make check
