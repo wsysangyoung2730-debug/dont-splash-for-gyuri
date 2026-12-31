@@ -46,7 +46,7 @@ local function view(at: Vector3)
 	camera.CFrame = CFrame.lookAt(at + v(0, 6, 11), at - v(0, 1, 4))
 end
 
--- Frame the station to the right of the lobby controls. Restore the Roblox
+-- Frame the station to the left of the lobby controls. Restore the Roblox
 -- camera before players need to make the first jump.
 RunService:BindToRenderStep("StationLobby", Enum.RenderPriority.Camera.Value + 1, function()
 	if not showingLobby then
@@ -57,11 +57,11 @@ RunService:BindToRenderStep("StationLobby", Enum.RenderPriority.Camera.Value + 1
 		return
 	end
 	local wide = camera.ViewportSize.X >= 790 and not Input.TouchEnabled
-	local t = os.clock() * 0.17
-	local eye = v(5.5 + 1.2 * math.sin(t), 7.7 + 0.3 * math.cos(t), 13.8)
+	local t = if game:GetService("GuiService").ReducedMotionEnabled then 0 else os.clock() * 0.17
+	local eye = v(-5.5 + 1.2 * math.sin(t), 7.7 + 0.3 * math.cos(t), 13.8)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 63
-	camera.CFrame = CFrame.lookAt(eye, v(if wide then -8.8 else 0, 7, -10))
+	camera.CFrame = CFrame.lookAt(eye, v(if wide then 8.8 else 0, 7, -10))
 end)
 
 local function updateTint(s: any)
@@ -123,6 +123,8 @@ remote.OnClientEvent:Connect(function(kind: string, arg: any, digit: string?)
 		ui:toast(arg)
 	elseif kind == "Keypad" then
 		ui:keypad()
+	elseif kind == "RetryCode" then
+		ui:retryCode()
 	elseif kind == "Close" then
 		ui:closeKeypad()
 	elseif kind == "Photo" and digit then
