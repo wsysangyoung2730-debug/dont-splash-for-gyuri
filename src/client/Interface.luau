@@ -346,7 +346,7 @@ local function lockView(root: Frame, send: (string, string?) -> ())
 	end)
 	return function(collected: string)
 		value = ""
-		clues.Text = "사진 순서     " .. table.concat(string.split(collected, ""), "   ")
+		clues.Text = "기둥 01 → 04     " .. table.concat(string.split(collected, ""), "   ")
 		draw()
 		root.Visible = true
 	end,
@@ -383,7 +383,7 @@ local function viewfinder(parent: Frame)
 		end
 		flash.BackgroundTransparency = 0.32
 		TweenService:Create(flash, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
-		name.Text = string.format("사진   %02d / 04", index)
+		name.Text = string.format("기둥   %02d / 04", index)
 		digit.Text = numberText
 		task.delay(1.35, function()
 			if count == current then
@@ -616,10 +616,10 @@ function Interface.new(send: (string, string?) -> ())
 		lives.Text = string.format("공동 복귀   %d", s.recoveries)
 		lives.TextColor3 = if s.recoveries == 0 then amber else mint
 		if s.stage == 3 then
-			stage.Text = "03    /    관측실"
+			stage.Text = "03    /    기록실"
 			hint.Text = if string.find(s.digits, "-", 1, true)
 				then "기둥 네 곳을 촬영하세요."
-				else "출구에 사진 순서대로 입력하세요."
+				else "출구에 01번부터 순서대로 입력하세요."
 		elseif s.stage == 2 then
 			stage.Text = "02    /    제2 수로"
 			hint.Text = "무너지는 발판을 조심하세요."
