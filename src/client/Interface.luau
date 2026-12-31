@@ -414,6 +414,13 @@ function Interface.new(send: (string, string?) -> ())
 		end
 	end)
 
+	-- Leave the chat toggle available without covering the first mission card.
+	task.defer(function()
+		pcall(function()
+			StarterGui:SetCore("ChatActive", false)
+		end)
+	end)
+
 	local root = box(gui, "SafeArea", 0, 0, 0, 0, navy)
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundTransparency = 1

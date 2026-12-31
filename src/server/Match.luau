@@ -188,7 +188,12 @@ local function rescue(p: Player, other: Player)
 	if not a or not b or (a.Position - b.Position).Magnitude > 13 then
 		return
 	end
-	if not round:rescue(p.UserId, other.UserId, os.clock()) then
+	local member = round.members[p.UserId]
+	if
+		not member
+		or member.downUntil <= os.clock()
+		or not round:rescue(p.UserId, other.UserId, os.clock())
+	then
 		return
 	end
 	clearDown(p)
