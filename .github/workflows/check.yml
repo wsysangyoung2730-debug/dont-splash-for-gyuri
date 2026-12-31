@@ -1,6 +1,15 @@
 name: Rojo checks
 
 on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Build environment
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - ubuntu-24.04
   pull_request:
     branches: [develop, main]
   push:
@@ -11,8 +20,7 @@ permissions:
 
 jobs:
   check:
-    # Match Apple Silicon development machines while the repository is public.
-    runs-on: ${{ github.event.repository.private && 'ubuntu-24.04' || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
