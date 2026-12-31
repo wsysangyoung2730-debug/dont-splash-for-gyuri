@@ -16,12 +16,24 @@ local brass, honey, rust = rgb(215, 122, 46), rgb(255, 188, 85), rgb(189, 71, 50
 local porcelain = rgb(202, 225, 224)
 local sides = { -1, 1 }
 
+type Relay = { status: TextLabel, lights: { BasePart } }
+type Station = {
+	lights: { BasePart },
+	lamp: PointLight,
+	labels: { TextLabel },
+	segment: BasePart,
+}
+
 export type Map = {
 	model: Model,
 	lobby: Vector3,
 	start: Vector3,
 	checkpoints: { Vector3 },
+	relays: { Relay },
 	cameras: { BasePart },
+	showRelay: (number) -> (),
+	showPhoto: (number) -> (),
+	resetSignals: () -> (),
 	exit: BasePart,
 	gate: BasePart,
 	fragile: { BasePart },
@@ -56,6 +68,7 @@ local function lamp(node: BasePart, color: Color3, range: number)
 	source.Brightness = 1.7
 	source.Range = range
 	source.Parent = node
+	return source
 end
 
 local function lettering(face: BasePart, text: string, color: Color3, front: boolean?)
@@ -75,6 +88,7 @@ local function lettering(face: BasePart, text: string, color: Color3, front: boo
 	label.Size = UDim2.fromScale(0.92, 0.78)
 	label.Position = UDim2.fromScale(0.04, 0.11)
 	label.Parent = gui
+	return label
 end
 
 function Observatory.build(): Map
@@ -130,7 +144,7 @@ function Observatory.build(): Map
 
 	local function panel(text: string, w: number, h: number, at: Vector3, ink: Color3)
 		local p = part("Sign", V(w, h, 0.24), at, navy)
-		lettering(p, text, ink)
+		return lettering(p, text, ink)
 	end
 
 	local function round(
@@ -238,7 +252,9 @@ function Observatory.build(): Map
 	for _, s in sides do
 		barrier(V((half + 0.5) * s, 15, midZ), V(1, 45, length))
 	end
-	BasinArchitecture.build(part, lettering)
+	BasinArchitecture.build(part, function(face, text, color, front)
+		lettering(face, text, color, front)
+	end)
 
 	-- A particle field stays with the tide without replicating hundreds of
 	-- independently moving glints. The sheet conceals sleeping hunters.
@@ -394,7 +410,42 @@ function Observatory.build(): Map
 		"06   /   심해 방수로",
 		"양쪽 수문을 돌아 중앙에서 합류"
 	)
-	span(-archive - 3, "07   /   기록실", "관측기 네 대의 숫자를 촬영하세요")
+	span(-archive - 3, "07   /   기록실", "주황색 불이 켜진 관측기를 촬영하세요")
+
+	-- The arch names the upcoming channel. Its crown and floor lights mark
+	-- this pier separately, including when a teammate arrives from behind.
+	local relays: { Relay } = {}
+	for i, pier in checkpoints do
+		local status = panel("", 19, 2.8, V(0, 16.64, pier.Z + 1.84), zinc)
+		local lamps: { BasePart } = {}
+		for _, side in sides do
+			local at = V(11 * side, 0.04, pier.Z)
+			part("RelayTrack", V(0.86, 0.06, 12), at, navy)
+			table.insert(
+				lamps,
+				part("RelayRail", V(0.44, 0.06, 11.55), at + V(0, 0.04, 0), iron, light)
+			)
+			local cap = V(9.8 * side, 16.64, pier.Z + 1.84)
+			table.insert(lamps, part("RelayLamp", V(0.6, 2.8, 0.25), cap, iron, light))
+		end
+		relays[i] = { status = status, lights = lamps }
+	end
+	local function showRelay(saved: number?)
+		for i, relay in relays do
+			local done = saved ~= nil and i <= saved
+			local nextUp = saved ~= nil and i == saved + 1
+			local title = if done
+				then "저장 완료"
+				elseif nextUp then "다음 중계소"
+				else "중계소"
+			local color = if done then mint elseif nextUp then honey else zinc
+			relay.status.Text = string.format("%s   %02d / %02d", title, i, #relays)
+			relay.status.TextColor3 = color
+			for _, node in relay.lights do
+				node.Color = if done or nextUp then color else iron
+			end
+		end
+	end
 	for _, s in sides do
 		-- Amber filters, oversized tide dials and red spillway vanes distinguish
 		-- the three piers without intruding on the central jump lanes.
@@ -413,6 +464,7 @@ function Observatory.build(): Map
 
 	-- Four numbered stations, clockwise from the near left. The large
 	-- medallion shows the station ID only. The server owns all photo clues.
+	local stations: { Station } = {}
 	for i, point in
 		{
 			V(-17, 0, -archive - 14),
@@ -422,35 +474,50 @@ function Observatory.build(): Map
 		}
 	do
 		local id = string.format("%02d", i)
-		round("Pad", 9, 0.05, point, mint, false, light)
-		round("Pad", 8.7, 0.07, point, teal)
+		local ring = round("Pad", 9, 0.05, point + V(0, 0.03, 0), honey, false, light)
+		round("Pad", 8.4, 0.07, point + V(0, 0.04, 0), teal)
 		round("Body", 3.6, 11, point + V(0, 5.5, 0), navy)
 		for _, h in { 0.68, 6.2, 10.5 } do
 			round("Band", 4, 0.65, point + V(0, h, 0), brass)
 		end
 		local plate = part("Station" .. id, V(4.4, 3.5, 3.7), point + V(0, 8.25, 0), teal)
-		lettering(plate, id, foam)
-		lettering(plate, id, foam, true)
+		local labels = { lettering(plate, id, foam), lettering(plate, id, foam, true) }
 		local lens = point + V(0, 3.5, 1.98)
 		round("Aperture", 3.1, 1.15, lens, zinc, true)
 		round("Shutter", 2.7, 0.22, lens + V(0, 0, 0.64), navy, true)
 		local target = round("Camera" .. id, 1.8, 0.28, lens + V(0, 0, 0.88), honey, true, light)
 		target.CanQuery = true
 		table.insert(cameras, target)
-		lamp(round("Beacon", 2.1, 1.25, point + V(0, 11.64, 0), mint, false, light), mint, 15)
-		part(
+		local beacon = round("Beacon", 2.1, 1.25, point + V(0, 11.64, 0), honey, false, light)
+		local trail = part(
 			"Trail",
 			V(8, 0.04, 0.22),
 			point + V(if point.X < 0 then 8.5 else -8.5, 0.04, 0),
-			mint,
+			honey,
 			light
 		)
+		stations[i] = {
+			lights = { target, beacon, trail, ring },
+			lamp = lamp(beacon, honey, 15),
+			labels = labels,
+			segment = part(
+				"PhotoSlot" .. id,
+				V(2.1, 0.48, 0.18),
+				V((i - 2.5) * 2.6, 11.28, -archive - 48.47),
+				navy,
+				light
+			),
+		}
 	end
 
+	local doorLights: { BasePart } = {}
 	for _, s in sides do
 		local x = (half + 6) / 2 * s
 		part("Bulkhead", V(half - 6, 23, 3), V(x, 10, -archive - 50), navy, nil, true)
-		part("DoorFrame", V(0.5, 13, 0.5), V(6.2 * s, 6, -archive - 48.42), honey, light)
+		table.insert(
+			doorLights,
+			part("DoorFrame", V(0.5, 13, 0.5), V(6.2 * s, 6, -archive - 48.42), honey, light)
+		)
 		for i = 1, 12 do
 			local edge = V((7.5 + 4.7 * (i - 1)) * s, 9.7, -archive - 48.27)
 			part("Rib", V(0.8, 20, 0.8), edge, iron)
@@ -464,21 +531,73 @@ function Observatory.build(): Map
 	dial(0, 19.4, -archive - 48)
 	local gate =
 		part("Gate", V(12, 12, 2.6), V(0, 6, -archive - 50), iron, Enum.Material.DiamondPlate, true)
-	lettering(gate, "07", zinc)
+	local counter = lettering(gate, "", honey)
+	counter.Size = UDim2.fromScale(0.9, 0.24)
+	counter.Position = UDim2.fromScale(0.05, 0.2)
 	part("ConsoleStand", V(2.6, 2.7, 1.65), V(0, 1.35, -archive - 44), navy)
 	local exit = part("Keypad", V(4.6, 2.7, 1.8), V(0, 3.31, -archive - 44), teal)
 	exit.CanQuery = true
-	lettering(exit, "암호 입력", foam)
-	lamp(part("Socket", V(4.65, 0.21, 1.82), V(0, 4.7, -archive - 44), honey, light), honey, 13)
+	local keypad = lettering(exit, "", foam)
+	local socket = part("Socket", V(4.65, 0.21, 1.82), V(0, 4.7, -archive - 44), honey, light)
+	table.insert(doorLights, socket)
+	local exitLamp = lamp(socket, honey, 13)
 	part("Beyond", V(14, 13, 0.5), V(0, 6, -archive - 61), mint, light)
 
+	-- Replicate only whether a photo is shared. The gate slots are in keypad
+	-- order even when teammates visit the cameras in different orders.
+	local function showPhoto(index: number?)
+		if index and cameras[index]:GetAttribute("Captured") then
+			return
+		end
+		local count = 0
+		for i, station in stations do
+			if index == nil or index == i then
+				local captured = index == i
+				cameras[i]:SetAttribute("Captured", captured)
+				local color = if captured then mint else honey
+				for _, node in station.lights do
+					node.Color = color
+				end
+				station.lamp.Color = color
+				station.segment.Color = if captured then mint else navy
+				for _, text in station.labels do
+					text.Text = string.format(if captured then "%02d\n완료" else "%02d", i)
+					text.TextColor3 = if captured then mint else foam
+				end
+			end
+			if cameras[i]:GetAttribute("Captured") then
+				count += 1
+			end
+		end
+		local ready = count == #stations
+		local color = if ready then mint else honey
+		exit:SetAttribute("Ready", ready)
+		exitLamp.Color = color
+		for _, node in doorLights do
+			node.Color = color
+		end
+		keypad.Text = if ready then "암호 입력" else "잠김"
+		counter.TextColor3 = color
+		counter.Text = if ready
+			then "암호 입력"
+			else string.format("촬영  %d / %d", count, #stations)
+	end
+	local function resetSignals()
+		showRelay(nil)
+		showPhoto(nil)
+	end
+	resetSignals()
 	world.Parent = workspace
 	return {
 		model = world,
 		lobby = V(0, 4, 0),
 		start = V(0, 4, -24),
 		checkpoints = checkpoints,
+		relays = relays,
 		cameras = cameras,
+		showRelay = showRelay,
+		showPhoto = showPhoto,
+		resetSignals = resetSignals,
 		exit = exit,
 		gate = gate,
 		fragile = fragile,
