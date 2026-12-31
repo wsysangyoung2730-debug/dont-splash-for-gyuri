@@ -10,7 +10,8 @@ local Channels = require(script.Parent.Channels)
 local CueBus = require(script.Parent.CueBus)
 local DEEP = -4.6
 local EMERGE = 0.15
-local REACH = 0.72
+local Project = require(game:GetService("ReplicatedStorage").Shared.Project)
+local REACH = Project.captureWindow
 local DIVE = 0.63
 local EDGE = Channels.halfWidth - 1
 local SEA = Channels.low
@@ -397,7 +398,7 @@ function Hunter.distance(self: Pack, point: Vector3): number
 		then
 			-- A flyover warns the HUD, but must never count as a hit.
 			local d = (ray.pos - pos).Magnitude
-			best = math.min(best, if ray.landed then d else math.max(5, d))
+			best = math.min(best, if ray.landed then d else math.max(Project.captureRadius, d))
 		end
 	end
 	return best
@@ -445,6 +446,11 @@ local function sprayState(ray: Ray, wet: boolean, charging: boolean)
 	ray.mist.Rate = if charging then 27 else 0
 end
 
+-- Other footsteps may redirect a returning ray, never an attack in progress.
+local function listening(ray: Ray, now: number): boolean
+	return ray.mode ~= "lure" and (ray.mode ~= "hunt" or now >= ray.untilTime - DIVE)
+end
+
 function Hunter.noise(self: Pack, point: Vector3, decoy: boolean): boolean
 	local channel = channelAt(point.Z)
 	if not channel or #self.rays == 0 then
@@ -456,7 +462,7 @@ function Hunter.noise(self: Pack, point: Vector3, decoy: boolean): boolean
 	-- Detection is independent of the contact distance. A subdued or airborne
 	-- hunter is not a hazard, but the nearest free patrol can still hear you.
 	for _, ray in self.rays do
-		if ray.channel == channel and ray.mode ~= "lure" and (ray.mode ~= "hunt" or ray.landed) then
+		if ray.channel == channel and listening(ray, self.time) then
 			nearest = math.min(nearest, (ray.pos - target).Magnitude)
 		end
 	end
@@ -467,7 +473,7 @@ function Hunter.noise(self: Pack, point: Vector3, decoy: boolean): boolean
 		end
 		local d = (ray.pos - target).Magnitude
 		if not decoy then
-			if ray.mode == "lure" or (ray.mode == "hunt" and not ray.landed) then
+			if not listening(ray, self.time) then
 				continue
 			end
 			if d > 34 and d > nearest then
@@ -502,8 +508,9 @@ local function burst(ray: Ray, launch: boolean, waterY: number, now: number)
 		CueBus.emit(
 			if launch then "Breach" else "Land",
 			point,
-			if launch then math.max(0, ray.began + ray.travel - now) else 0,
-			ray.target + v(0, waterY, 0)
+			math.max(0, (if launch then ray.began + ray.travel else ray.untilTime - DIVE) - now),
+			ray.target + v(0, waterY, 0),
+			ray.slot
 		)
 	end
 end
