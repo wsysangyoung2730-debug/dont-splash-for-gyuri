@@ -1,22 +1,31 @@
+# Use workspace tools first, including on macOS with GNU Make 3.81.
+tool = $(if $(wildcard .tools/bin/$(1)),.tools/bin/$(1),$(1))
+ROJO := $(call tool,rojo)
+STYLUA := $(call tool,stylua)
+SELENE := $(call tool,selene)
 PROJECT := default.project.json
 PLACE := build/DontSplashForGyuri.rbxlx
 
-.PHONY: build serve check format plugin
+.PHONY: build serve check format plugin tools
 
 build:
 	mkdir -p build
-	rojo build $(PROJECT) -o $(PLACE)
+	$(ROJO) build $(PROJECT) -o $(PLACE)
+	$(ROJO) sourcemap $(PROJECT) --output sourcemap.json
 
 serve:
-	rojo serve $(PROJECT) --address 127.0.0.1
+	$(ROJO) serve $(PROJECT) --address 127.0.0.1
 
 check: build
 	python3 scripts/check_place.py $(PLACE)
-	stylua --check src
-	selene src
+	$(STYLUA) --check src
+	$(SELENE) src
 
 format:
-	stylua src
+	$(STYLUA) src
 
 plugin:
-	rojo plugin install
+	$(ROJO) plugin install
+
+tools:
+	bash scripts/install-tools.sh
