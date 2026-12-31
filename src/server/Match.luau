@@ -243,8 +243,13 @@ local function checkBody(p: Player, now: number)
 		return
 	end
 	if info.lastRoot ~= root then
-		-- A character reset cannot bypass the price of a recovery.
+		-- The first character can finish loading after the countdown.
+		local firstSpawn = info.lastRoot == nil
 		place(p, if round.checkpoint then map.checkpoint else map.start)
+		if firstSpawn then
+			return
+		end
+		-- A character reset cannot bypass the price of a recovery.
 		if member.downUntil == 0 then
 			member.shield = 0
 			round:capture(uid, now)
