@@ -25,7 +25,14 @@ if __name__ == "__main__":
         target = "build/coop.project.json"
     else:
         project["name"] = "ObservatoryPlaytest"
-        project["tree"]["ServerScriptService"]["StudioTests"] = {"$path": "../tests/solo"}
+        project["tree"]["ServerScriptService"]["StudioTests"] = {
+            "$className": "Folder",
+            "Round.spec": {"$path": "../tests/solo/Round.spec.luau"},
+            "Playtest": {"$path": "../tests/solo/Playtest.server.luau"},
+        }
+        project["tree"]["StarterPlayer"]["StarterPlayerScripts"]["Crossing"] = {
+            "$path": "../tests/solo/Crossing.client.luau"
+        }
         target = "build/test.project.json"
     Path("build").mkdir(exist_ok=True)
     Path(target).write_text(json.dumps(project, indent=2), encoding="utf-8")

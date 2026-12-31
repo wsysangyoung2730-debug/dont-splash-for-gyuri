@@ -112,6 +112,24 @@ local function run()
 		"reset state"
 	)
 	print("[Playtest] PASS restart and cleanup")
+
+	Match.request(p, "Vote", "Hard")
+	task.wait(0.25)
+	Match.request(p, "Start")
+	untilTrue("hard mode", 6, function()
+		return session.phase == "Playing" and session.mode == "Hard"
+	end)
+	task.wait(0.8)
+	p:SetAttribute("RunRoute", true)
+	untilTrue("dry crossing", 24, function()
+		return session.checkpoint
+			and root.Position.Z < -156
+			and root.Position.Y > 1
+			and session.recoveries == 1
+	end)
+	task.wait(0.75)
+	assert(session.phase == "Playing" and root.Position.Z < -154, "land in the archive")
+	print("[Playtest] PASS hard route and shared checkpoint")
 end
 
 if game:GetService("RunService"):IsStudio() then
