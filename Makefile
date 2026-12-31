@@ -18,11 +18,11 @@ serve:
 
 check: build
 	python3 scripts/check_place.py $(PLACE)
-	$(STYLUA) --check src
-	$(SELENE) src
+	$(STYLUA) --check src tests
+	$(SELENE) src tests
 
 format:
-	$(STYLUA) src
+	$(STYLUA) src tests
 
 plugin:
 	$(ROJO) plugin install
@@ -35,3 +35,9 @@ playtest:
 	python3 scripts/test_project.py
 	$(ROJO) build build/test.project.json -o build/ObservatoryPlaytest.rbxlx
 	$(ROJO) sourcemap build/test.project.json --output build/test-map.json
+
+.PHONY: coop
+coop:
+	python3 scripts/test_project.py --coop
+	$(ROJO) build build/coop.project.json -o build/ObservatoryCoop.rbxlx
+	$(ROJO) sourcemap build/coop.project.json --output build/coop-map.json
