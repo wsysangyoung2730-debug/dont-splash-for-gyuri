@@ -52,10 +52,12 @@ Bacon Theory의 Roblox 게임 [DONT SPLASH](https://www.roblox.com/games/1199584
 
 1. [Roblox Studio](https://create.roblox.com/docs/studio/setup)를 설치하고 한 번 실행해 로그인합니다.
 2. [VS Code](https://code.visualstudio.com/)에서 저장소 폴더를 열고 [추천 확장](.vscode/extensions.json) 네 개를 설치합니다.
-3. 처음 도구를 설치한다면 [Rokit](https://github.com/rojo-rbx/rokit#installation)을 사용합니다. VS Code의 Rojo 확장으로 [Aftman](https://github.com/LPGhatguy/aftman)을 이미 설치했다면 새 터미널에서 그대로 사용할 수 있습니다.
-4. 저장소 루트에서 설치한 도구에 맞춰 `rokit install` 또는 `aftman install`을 실행합니다. 두 도구 모두 [aftman.toml](aftman.toml)의 버전을 읽습니다.
+3. Apple Silicon Mac에서는 저장소 루트에서 `make tools`를 실행합니다. [설치 스크립트](scripts/install-tools.sh)가 [aftman.toml](aftman.toml)에 지정한 Rojo, StyLua, Selene을 공식 배포처에서 받고 SHA-256을 검증한 뒤 이 프로젝트의 `.tools/bin`에 설치합니다.
+4. VS Code에서도 이 도구를 사용하려면 `export PATH="$PWD/.tools/bin:$PATH"`를 실행한 터미널에서 VS Code를 새로 시작합니다. `make` 명령은 이 설정 없이도 로컬 도구를 우선 사용합니다.
 
-아래 명령에는 `make`와 Python 3이 필요합니다. Mac에서는 Xcode Command Line Tools를 사용할 수 있습니다. Selene은 처음 검사할 때 인터넷에서 Roblox API 정보를 가져옵니다.
+이미 [Rokit](https://github.com/rojo-rbx/rokit#installation)이나 [Aftman](https://github.com/LPGhatguy/aftman)을 사용한다면 `make tools` 대신 `rokit install` 또는 `aftman install`로 같은 버전을 설치할 수 있습니다. 도구 버전을 바꿀 때는 설치 스크립트의 플랫폼별 체크섬도 함께 갱신합니다.
+
+빌드와 검사에는 `make`와 Python 3이 필요합니다. Mac에서는 Xcode Command Line Tools를 사용할 수 있습니다. Selene은 처음 검사할 때 인터넷에서 Roblox API 정보를 가져옵니다.
 
 ```sh
 make plugin
