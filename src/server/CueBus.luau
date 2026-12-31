@@ -8,7 +8,13 @@ cues.Parent = ReplicatedStorage
 
 local CueBus = {}
 
-function CueBus.emit(kind: string, point: Vector3, duration: number, target: Vector3?, slot: number?)
+function CueBus.emit(
+	kind: string,
+	point: Vector3,
+	duration: number,
+	target: Vector3?,
+	slot: number?
+)
 	local channel = Channels.at((target or point).Z)
 	cues:FireAllClients(kind, point, duration, workspace:GetServerTimeNow(), target, channel, slot)
 end
