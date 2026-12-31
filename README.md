@@ -6,9 +6,9 @@
 
 발판을 잘못 밟아 물이 튀면 괴물이 다가옵니다. 이때 한 명은 다른 쪽으로 조약돌을 던져 괴물을 유인하고, 한 명은 물에 빠진 친구를 끌어올리는 식으로 협력합니다.
 
-**현재 단계 · 기획**
+**현재 단계 · Rojo 프로젝트 초기 설정**
 
-이 저장소에는 프로젝트 소개와 [Git 작업 규칙](CONTRIBUTING.md)이 있습니다. 실행 가능한 게임 파일은 아직 없습니다.
+[로컬 실행 방법](#로컬-실행-방법)을 따라 Studio에서 테스트 바닥에 캐릭터를 생성하고 서버와 클라이언트의 시작 로그를 확인할 수 있습니다. 아래의 협동 플레이와 괴물 행동은 앞으로 구현할 기획입니다.
 
 ## 첫 플레이테스트 목표
 
@@ -44,7 +44,56 @@ Bacon Theory의 Roblox 게임 [DONT SPLASH](https://www.roblox.com/games/1199584
 
 괴물의 정확한 탐지 거리, 여러 소리가 겹칠 때의 우선순위, 전원이 쓰러졌을 때의 복귀 지점은 영상만으로 확정하기 어렵습니다. 이 프로젝트에서는 별도로 만든 맵과 캐릭터로 테스트하며 세부 규칙을 정할 예정입니다.
 
-## 개발 도구와 버전 관리 계획
+## 로컬 실행 방법
+
+**빌드한 파일만 열어 보려면** [GitHub Actions](https://github.com/wsysangyoung2730-debug/dont-splash-for-gyuri/actions/workflows/check.yml)에서 해당 브랜치의 성공한 실행을 엽니다. **Artifacts → DontSplashForGyuri**를 내려받아 압축을 풀고 `DontSplashForGyuri.rbxlx`를 Studio에서 엽니다. 빌드 파일은 7일 동안 보관합니다. 이 파일만 실행할 때는 Rojo 연결이 필요 없습니다.
+
+### Mac에서 처음 실행할 때
+
+1. [Roblox Studio](https://create.roblox.com/docs/studio/setup)를 설치하고 한 번 실행해 로그인합니다.
+2. [VS Code](https://code.visualstudio.com/)에서 저장소 폴더를 열고 [추천 확장](.vscode/extensions.json) 네 개를 설치합니다.
+3. Apple Silicon Mac에서는 저장소 루트에서 `make tools`를 실행합니다. [설치 스크립트](scripts/install-tools.sh)가 [aftman.toml](aftman.toml)에 지정한 Rojo, StyLua, Selene을 공식 배포처에서 받고 SHA-256을 검증한 뒤 이 프로젝트의 `.tools/bin`에 설치합니다.
+4. VS Code에서도 이 도구를 사용하려면 `export PATH="$PWD/.tools/bin:$PATH"`를 실행한 터미널에서 VS Code를 새로 시작합니다. `make` 명령은 이 설정 없이도 로컬 도구를 우선 사용합니다.
+
+이미 [Rokit](https://github.com/rojo-rbx/rokit#installation)이나 [Aftman](https://github.com/LPGhatguy/aftman)을 사용한다면 `make tools` 대신 `rokit install` 또는 `aftman install`로 같은 버전을 설치할 수 있습니다. 도구 버전을 바꿀 때는 설치 스크립트의 플랫폼별 체크섬도 함께 갱신합니다.
+
+빌드와 검사에는 `make`와 Python 3이 필요합니다. Mac에서는 Xcode Command Line Tools를 사용할 수 있습니다. Selene은 처음 검사할 때 인터넷에서 Roblox API 정보를 가져옵니다.
+
+```sh
+make plugin
+make check
+make serve
+```
+
+- `make plugin`은 Studio에 Rojo 플러그인을 설치합니다. 최초 설치와 버전 변경 시에만 실행하고, 열려 있던 Studio는 다시 시작합니다.
+- `make check`는 플레이스 파일을 빌드한 다음 스크립트 경로·종류·소스가 맞는지 확인하고 StyLua와 Selene을 실행합니다. 빌드만 하려면 `make build`, 포맷을 적용하려면 `make format`을 사용합니다.
+- `make serve`는 로컬 동기화 서버를 실행합니다. Studio를 사용하는 동안 이 터미널을 열어 두고, 마칠 때는 `Ctrl+C`로 종료합니다.
+
+### Studio에서 연결 확인
+
+1. Studio에서 `build/DontSplashForGyuri.rbxlx`를 엽니다.
+2. **Plugins → Rojo → Connect**에서 `localhost`와 포트 `34872`를 확인합니다. 변경 목록이 표시되면 동기화할 항목을 검토합니다.
+3. **Play**를 누르면 테스트 바닥 중앙에 캐릭터가 나타납니다. **Output**에서 아래 두 줄을 확인합니다. 출력 순서는 달라질 수 있습니다.
+
+```text
+[DontSplashForGyuri] Server ready
+[DontSplashForGyuri] Client ready
+```
+
+실시간 동기화를 확인하려면 플레이를 멈추고 `src/shared/Project.luau`의 `name`을 잠시 바꿔 저장합니다. 다시 플레이해 두 로그에 변경된 이름이 보이는지 확인한 뒤 값을 복원합니다.
+
+### 폴더 구조
+
+| 로컬 경로 | Studio 위치 | 용도 |
+| --- | --- | --- |
+| [src/server](src/server) | `ServerScriptService/Server` | 서버에서만 실행할 코드 |
+| [src/client](src/client) | `StarterPlayer/StarterPlayerScripts/Client` | 각 플레이어의 기기에서 실행할 코드 |
+| [src/shared](src/shared) | `ReplicatedStorage/Shared` | 양쪽에서 읽을 수 있는 공용 모듈 |
+| [default.project.json](default.project.json) | `Workspace/TestArea` | 테스트용 바닥과 시작 지점 |
+
+Rojo가 동기화하는 폴더의 코드는 로컬에서 편집합니다. Studio에서 만든 맵은 별도 폴더에 보관하세요. `build/`는 빌드할 때 덮어쓰므로 Studio에서 편집한 파일은 다른 경로에 저장합니다.
+
+## 개발 도구와 버전 관리
 
 | 도구 | 용도 |
 | --- | --- |
