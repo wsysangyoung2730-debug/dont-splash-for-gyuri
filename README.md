@@ -2,27 +2,75 @@
 
 > 규리랑 한 판 더 하려다가 게임 개발까지 왔습니다.
 
-친구들과 물에 잠긴 공간을 빠져나가는 Roblox 협동 공포 게임을 기획하고 있습니다.
+## 해무 관측소 v0.1.0
 
-발판을 잘못 밟아 물이 튀면 괴물이 다가옵니다. 이때 한 명은 다른 쪽으로 조약돌을 던져 괴물을 유인하고, 한 명은 물에 빠진 친구를 끌어올리는 식으로 협력합니다.
+**1~4인 협동 탈출 게임**입니다. 추격자를 피해 물에 잠긴 두 수로를 건너세요. 마지막 방에서 네 기둥의 숫자를 촬영하고 출구 암호를 맞히면 파티 전원이 탈출합니다.
 
-**현재 단계 · Rojo 프로젝트 초기 설정**
+[로컬 실행 방법](#로컬-실행-방법) · [자동 플레이 테스트](#자동-플레이-테스트) · [Git 작업 규칙](CONTRIBUTING.md)
 
-[로컬 실행 방법](#로컬-실행-방법)을 따라 Studio에서 테스트 바닥에 캐릭터를 생성하고 서버와 클라이언트의 시작 로그를 확인할 수 있습니다. 아래의 협동 플레이와 괴물 행동은 앞으로 구현할 기획입니다.
+### 출발과 난이도
 
-## 첫 플레이테스트 목표
+서버마다 한 파티가 진행합니다. 먼저 들어온 사람이 방장이 됩니다. 방장이 난이도를 고른 뒤 나머지 대원이 **준비 완료**를 누르면 **탐사 시작**을 선택할 수 있습니다. 혼자서는 바로 시작할 수 있습니다. 난이도를 바꾸면 대원들이 다시 준비해야 합니다. 3초 카운트다운이 시작된 뒤에 접속하면 다음 판을 기다립니다.
 
-1~4명이 한 파티로 출발해 첫 구간을 함께 통과하는 것이 목표입니다. 혼자서는 물소리와 괴물의 움직임을 읽을 수 있는지, 여럿이서는 동료를 구하려고 멈추는 선택이 실제로 도움이 되는지 확인합니다.
+| 난이도 | 추격자 | 제한 시간 | 파티 공용 부표 | 주황색 발판이 가라앉기까지 |
+| --- | ---: | ---: | ---: | ---: |
+| 쉬움 | 1마리 | 6분 | 5개 | 1.7초 |
+| 일반 | 2마리 | 5분 | 3개 | 1.1초 |
+| 어려움 | 3마리 | 4분 | 1개 | 0.75초 |
 
-| 구간 | 플레이어가 하는 일 | 확인할 점 |
+### 조작법
+
+| 행동 | 키보드 | 터치 |
 | --- | --- | --- |
-| 로비 | 파티를 만들고 인원과 난이도를 정합니다. | 초대한 친구들과 같은 판에 들어갈 수 있는가? |
-| 이동 | 고정 발판과 움직이는 발판을 건넙니다. | 다음 착지점과 위험 구간을 알아볼 수 있는가? |
-| 유인 | 건널 길 반대편 물에 조약돌을 던집니다. | 어떤 소리에 괴물이 반응했는지 구별할 수 있는가? |
-| 구조 | 안전한 곳에 남은 동료가 쓰러진 친구를 끌어올립니다. | 구조 요청과 성공 여부가 양쪽에 모두 보이는가? |
-| 탈출 | 마지막 단서를 찾아 출구를 열고 기록을 확인합니다. | 친구들이 같은 탈출 결과를 확인할 수 있는가? |
+| 이동과 점프 | WASD, Space | 방향 패드와 점프 버튼 |
+| 카메라가 향한 쪽으로 조약돌 던지기 | Q | 조약돌 던지기 |
+| 동료 구조, 숫자 촬영, 출구 제어반 사용 | 가까이서 E 길게 누르기 | 화면에 뜬 동작 버튼 길게 누르기 |
+| 암호 입력 | 숫자 키, Backspace로 수정, Enter로 제출 | 화면 숫자판, 지움, 입력 |
+
+### 수로 건너기와 구조
+
+- **제1 수로**에서 물에 빠지면 이동 속도가 절반으로 줄고 추격자가 물소리를 따라옵니다. 건널 길 반대편으로 조약돌을 던지면 소리를 들은 추격자가 3.2초 동안 그쪽에 집중합니다. 한 번 던지면 6초 뒤에 다시 쓸 수 있습니다.
+- **중계소**에 한 명이 도착하면 파티 전원의 복귀 지점이 중계소로 바뀝니다. **제2 수로**의 주황색 발판은 밟으면 빨갛게 변하고 곧 가라앉습니다. 가라앉은 발판은 3초 뒤에 돌아옵니다.
+- **붙잡히면** 15초 안에 동료가 다가와 구조할 수 있습니다. 동료가 구하면 부표를 쓰지 않고 구조한 동료 옆에서 다시 움직일 수 있습니다. **혼자 복귀하기**를 누르거나 15초가 지나면 공용 부표 하나를 써서 출발점 또는 중계소로 돌아갑니다. 구조나 복귀 직후에는 3초 동안 보호받습니다.
+- 제한 시간이 끝나면 **탐사에 실패**합니다. 부표가 없다면 전원이 붙잡히거나 한 명이라도 구조 시간을 넘길 때 탐사가 끝납니다.
+
+### 네 자리 암호로 탈출하기
+
+1. 마지막 방의 관측기 **01~04**를 찾아 **숫자 촬영**을 누릅니다. 어느 순서로 찍어도 되고 친구들과 나눠 찍어도 됩니다. 숫자는 파티 전체에 공유됩니다.
+2. 네 곳을 모두 촬영한 뒤 한 명이 출구 제어반에 접근해 **암호 입력**을 엽니다. 촬영 시각과 관계없이 **01 → 02 → 03 → 04** 순서로 읽습니다. 예를 들어 각 칸이 0, 4, 8, 2라면 첫 0도 넣어 `0482`를 입력합니다. 암호는 매 판 새로 정해집니다.
+3. 틀리면 다시 시도할 수 있습니다. 정답을 입력하는 순간 문이 열리고 파티 전원이 성공합니다. 결과 화면에서 방장이 로비로 돌아가거나 10초가 지나면 다음 판을 준비합니다.
+
+최단 기록은 **현재 서버에서 난이도별로 공유**합니다. 서버가 종료되면 사라지며 개인 계정에 저장되지 않습니다.
+
+## 로컬 실행 방법
+
+[Roblox Studio](https://create.roblox.com/docs/studio/setup)에서 `build/DontSplashForGyuri.rbxlx`를 열고 **Play** 버튼이나 F5 키를 누르세요. 편집 화면에는 기본 바닥만 보일 수 있습니다. 서버가 시작될 때 해무 관측소를 생성합니다.
+
+빌드 파일은 [GitHub Actions](https://github.com/wsysangyoung2730-debug/dont-splash-for-gyuri/actions/workflows/check.yml)에서 해당 브랜치의 성공한 실행을 열고 **Artifacts → DontSplashForGyuri**를 내려받아 압축을 풀어도 됩니다. 보관 기간은 7일이며 플레이만 할 때는 Rojo 연결이 필요 없습니다.
+
+### Mac에서 개발하기
+
+1. VS Code로 저장소 폴더를 열고 [추천 확장](.vscode/extensions.json)을 설치합니다. 빌드에는 `make`와 Python 3이 필요합니다.
+2. Apple Silicon Mac에서는 저장소 루트에서 `make tools`를 실행합니다. [설치 스크립트](scripts/install-tools.sh)가 [지정 버전](aftman.toml)의 Rojo, StyLua, Selene을 내려받아 SHA-256을 검증한 뒤 `.tools/bin`에 설치합니다. 기존 Rokit이나 Aftman을 사용한다면 `rokit install` 또는 `aftman install`도 가능합니다.
+3. `make check`로 게임을 빌드하고 스크립트의 경로·종류·코드, 포맷, 정적 분석 결과를 확인합니다. 최초 Selene 실행에는 인터넷 연결이 필요합니다. 빌드만 하려면 `make build`, 코드 정리에는 `make format`을 사용합니다.
+4. 코드를 실시간으로 반영하려면 `make plugin`으로 플러그인을 설치하고 Studio를 다시 시작합니다. `make serve`를 실행한 뒤 일반 게임 파일에서 **Plugins → Rojo → Connect**를 선택합니다. 주소는 `localhost`, 포트는 `34872`입니다. VS Code에서 이미 서버를 실행 중이면 그대로 연결합니다.
+
+[서버 코드](src/server)는 맵과 라운드 판정을, [클라이언트 코드](src/client)는 화면과 입력을 담당합니다. [공용 모듈](src/shared)은 양쪽에서 사용합니다. `build/`는 빌드할 때 덮어쓰므로 수정 사항은 소스에 남깁니다.
+
+## 자동 플레이 테스트
+
+아래 명령은 일반 게임과 **별도의 테스트 파일**을 만듭니다. 각각 Studio에서 **Rojo 연결 없이** 실행하세요. 테스트 스크립트가 캐릭터를 이동하고 입력을 보냅니다. **Output**에서 단계별 로그와 오류를 확인합니다.
+
+| 빌드 명령 | 열 파일과 실행 방식 | 확인 항목 |
+| --- | --- | --- |
+| `make playtest` | `build/ObservatoryPlaytest.rbxlx` → Play(F5) 1인 | 라운드 규칙, 유인, 포획·복귀, 발판, 촬영, 오답·정답, 재시작, 어려움에서 연속 점프 11회 |
+| `make coop` | `build/ObservatoryCoop.rbxlx` → Server & Clients에서 클라이언트 2명으로 시작 | 양쪽 화면의 구조 요청, 근거리 구조, 사진 공유, 대원의 암호 입력, 공동 결과와 로비 복귀 |
+
+[1인 검사](tests/solo)의 `[Playtest]` 로그와 [2인 검사](tests/coop)의 `[Coop]` 로그는 서버 출력에서 확인합니다. 두 번째 라운드는 클라이언트가 왼쪽 경로에서 이동과 점프만 사용해 기록실까지 달립니다. 도착하면 직접 네 기둥을 촬영하고 탈출을 이어서 테스트할 수 있습니다.
 
 ## 참고한 플레이 기록
+
+아래 표는 참고 영상과 공개 자료에서 관찰한 원작의 규칙입니다. 해무 관측소의 실제 난이도와 진행 방식은 위의 v0.1.0 설명을 기준으로 합니다.
 
 Bacon Theory의 Roblox 게임 [DONT SPLASH](https://www.roblox.com/games/119958473240233/DONT-SPLASH)를 다룬 [라라박스](https://www.youtube.com/watch?v=k0kKPFSrHb4)와 [말량](https://www.youtube.com/watch?v=azcPhPvXw5o)의 영상을 참고했습니다. 두 편 모두 2026년 11월 2일에 게시됐습니다. 할로윈 이벤트와 농장 맵 예고로 보아 **10월 말 풀룸 버전**을 촬영한 것으로 보입니다.
 
@@ -42,69 +90,7 @@ Bacon Theory의 Roblox 게임 [DONT SPLASH](https://www.roblox.com/games/1199584
 | 일반 | 3마리 | 5마리 | 전체 코스와 최단 기록 집계 |
 | 하드 | 5마리 | 7마리 | 일반 2회 탈출 후 해금, 길어진 이동 구간 |
 
-괴물의 정확한 탐지 거리, 여러 소리가 겹칠 때의 우선순위, 전원이 쓰러졌을 때의 복귀 지점은 영상만으로 확정하기 어렵습니다. 이 프로젝트에서는 별도로 만든 맵과 캐릭터로 테스트하며 세부 규칙을 정할 예정입니다.
-
-## 로컬 실행 방법
-
-**빌드한 파일만 열어 보려면** [GitHub Actions](https://github.com/wsysangyoung2730-debug/dont-splash-for-gyuri/actions/workflows/check.yml)에서 해당 브랜치의 성공한 실행을 엽니다. **Artifacts → DontSplashForGyuri**를 내려받아 압축을 풀고 `DontSplashForGyuri.rbxlx`를 Studio에서 엽니다. 빌드 파일은 7일 동안 보관합니다. 이 파일만 실행할 때는 Rojo 연결이 필요 없습니다.
-
-### Mac에서 처음 실행할 때
-
-1. [Roblox Studio](https://create.roblox.com/docs/studio/setup)를 설치하고 한 번 실행해 로그인합니다.
-2. [VS Code](https://code.visualstudio.com/)에서 저장소 폴더를 열고 [추천 확장](.vscode/extensions.json) 네 개를 설치합니다.
-3. Apple Silicon Mac에서는 저장소 루트에서 `make tools`를 실행합니다. [설치 스크립트](scripts/install-tools.sh)가 [aftman.toml](aftman.toml)에 지정한 Rojo, StyLua, Selene을 공식 배포처에서 받고 SHA-256을 검증한 뒤 이 프로젝트의 `.tools/bin`에 설치합니다.
-4. VS Code에서도 이 도구를 사용하려면 `export PATH="$PWD/.tools/bin:$PATH"`를 실행한 터미널에서 VS Code를 새로 시작합니다. `make` 명령은 이 설정 없이도 로컬 도구를 우선 사용합니다.
-
-이미 [Rokit](https://github.com/rojo-rbx/rokit#installation)이나 [Aftman](https://github.com/LPGhatguy/aftman)을 사용한다면 `make tools` 대신 `rokit install` 또는 `aftman install`로 같은 버전을 설치할 수 있습니다. 도구 버전을 바꿀 때는 설치 스크립트의 플랫폼별 체크섬도 함께 갱신합니다.
-
-빌드와 검사에는 `make`와 Python 3이 필요합니다. Mac에서는 Xcode Command Line Tools를 사용할 수 있습니다. Selene은 처음 검사할 때 인터넷에서 Roblox API 정보를 가져옵니다.
-
-```sh
-make plugin
-make check
-make serve
-```
-
-- `make plugin`은 Studio에 Rojo 플러그인을 설치합니다. 최초 설치와 버전 변경 시에만 실행하고, 열려 있던 Studio는 다시 시작합니다.
-- `make check`는 플레이스 파일을 빌드한 다음 스크립트 경로·종류·소스가 맞는지 확인하고 StyLua와 Selene을 실행합니다. 빌드만 하려면 `make build`, 포맷을 적용하려면 `make format`을 사용합니다.
-- `make serve`는 로컬 동기화 서버를 실행합니다. Studio를 사용하는 동안 이 터미널을 열어 두고, 마칠 때는 `Ctrl+C`로 종료합니다.
-
-### Studio에서 연결 확인
-
-1. Studio에서 `build/DontSplashForGyuri.rbxlx`를 엽니다.
-2. **Plugins → Rojo → Connect**에서 `localhost`와 포트 `34872`를 확인합니다. 변경 목록이 표시되면 동기화할 항목을 검토합니다.
-3. **Play**를 누르면 테스트 바닥 중앙에 캐릭터가 나타납니다. **Output**에서 아래 두 줄을 확인합니다. 출력 순서는 달라질 수 있습니다.
-
-```text
-[DontSplashForGyuri] Server ready
-[DontSplashForGyuri] Client ready
-```
-
-실시간 동기화를 확인하려면 플레이를 멈추고 `src/shared/Project.luau`의 `name`을 잠시 바꿔 저장합니다. 다시 플레이해 두 로그에 변경된 이름이 보이는지 확인한 뒤 값을 복원합니다.
-
-### 폴더 구조
-
-| 로컬 경로 | Studio 위치 | 용도 |
-| --- | --- | --- |
-| [src/server](src/server) | `ServerScriptService/Server` | 서버에서만 실행할 코드 |
-| [src/client](src/client) | `StarterPlayer/StarterPlayerScripts/Client` | 각 플레이어의 기기에서 실행할 코드 |
-| [src/shared](src/shared) | `ReplicatedStorage/Shared` | 양쪽에서 읽을 수 있는 공용 모듈 |
-| [default.project.json](default.project.json) | `Workspace/TestArea` | 테스트용 바닥과 시작 지점 |
-
-Rojo가 동기화하는 폴더의 코드는 로컬에서 편집합니다. Studio에서 만든 맵은 별도 폴더에 보관하세요. `build/`는 빌드할 때 덮어쓰므로 Studio에서 편집한 파일은 다른 경로에 저장합니다.
-
-## 개발 도구와 버전 관리
-
-| 도구 | 용도 |
-| --- | --- |
-| Roblox Studio · Luau | 맵 편집, 게임 로직 작성, 멀티플레이 테스트 |
-| VS Code · Luau LSP | 로컬 코드 편집과 타입 검사 |
-| Rojo | 로컬 소스와 Studio 연결 |
-| StyLua · Selene | Luau 코드 포맷과 정적 분석 |
-| Blender | 직접 제작하는 3D 모델의 원본 편집 |
-| GitHub | 코드 변경 이력, 이슈, 브랜치와 PR 관리 |
-
-Git에는 코드와 프로젝트 설정을 기록합니다. Studio에서 직접 편집한 맵은 Roblox 버전 기록을 함께 사용하고, Git으로 가져올 때는 변경 내역을 확인합니다. 친구들과 플레이할 때는 [Roblox 조기 테스터 초대](https://create.roblox.com/docs/production/publishing/publish-games-and-places#invite-early-testers)를 사용할 계획입니다.
+괴물의 정확한 탐지 거리, 여러 소리가 겹칠 때의 우선순위, 전원이 쓰러졌을 때의 복귀 지점은 영상만으로 확정하기 어렵습니다.
 
 ## Git 작업 규칙
 
