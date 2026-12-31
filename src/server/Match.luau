@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local PhysicsService = game:GetService("PhysicsService")
+local Channels = require(script.Parent.Channels)
 local Course = require(script.Parent.Course)
 local Round = require(script.Parent.Round)
 local map = Course.map
@@ -18,6 +19,7 @@ type Signals = {
 	near: boolean,
 	stage: number,
 	nextSplash: number,
+	rushUntil: number,
 	nextInput: number,
 	terminal: boolean,
 	lastRoot: BasePart?,
@@ -71,6 +73,7 @@ local function clearDown(p: Player)
 	end
 	info.wet, info.near, info.terminal = false, false, false
 	info.nextSplash = 0
+	info.rushUntil = 0
 end
 
 local function place(p: Player, at: Vector3)
@@ -89,9 +92,9 @@ local function place(p: Player, at: Vector3)
 end
 
 local function returnPlayer(p: Player)
-	local at = if round.checkpoint then map.checkpoint else map.start
+	local at = map.checkpoints[round.checkpoint] or map.start
 	place(p, at)
-	status[p].stage = if round.checkpoint then 2 else 1
+	status[p].stage = round.checkpoint + 1
 	toast(p, "구조 부표 사용  ·  3초 동안 보호됩니다.")
 end
 
@@ -149,6 +152,7 @@ local function sendState(now: number)
 			})
 		end
 	end
+	local tide, tideTime = Channels.tide(round.elapsed)
 	local digits = table.concat(round.digits)
 	local canStart = round:canStart()
 	for _, p in queue do
@@ -173,6 +177,10 @@ local function sendState(now: number)
 			cooldown = if member then math.max(0, member.nextThrow - now) else 0,
 			digits = if active then digits else "----",
 			stage = info.stage,
+			checkpoint = round.checkpoint,
+			tide = tide,
+			tideTime = tideTime,
+			rush = info.wet and now < info.rushUntil,
 			hint = round.reason,
 			best = round.best[round.mode] or 0,
 		})
@@ -245,7 +253,7 @@ local function checkBody(p: Player, now: number)
 	if info.lastRoot ~= root then
 		-- The first character can finish loading after the countdown.
 		local firstSpawn = info.lastRoot == nil
-		place(p, if round.checkpoint then map.checkpoint else map.start)
+		place(p, map.checkpoints[round.checkpoint] or map.start)
 		if firstSpawn then
 			return
 		end
@@ -260,32 +268,45 @@ local function checkBody(p: Player, now: number)
 		return
 	end
 	local pos = root.Position
-	if pos.Y < -9 or math.abs(pos.X) > 34 or pos.Z > -14 or pos.Z < -218 then
-		place(p, if round.checkpoint then map.checkpoint else map.start)
+	if pos.Y < -9 or math.abs(pos.X) > 34 or pos.Z > -14 or pos.Z < -362 then
+		place(p, map.checkpoints[round.checkpoint] or map.start)
 		return
 	end
-	info.stage = if pos.Z < -154 then 3 elseif pos.Z < -82 then 2 else 1
+	info.stage = Channels.stage(pos.Z)
+	-- Unlock only the next pier and only on a landing. Backtracking never
+	-- overwrites a later recovery point reached by a teammate.
+	local nextIndex = round.checkpoint + 1
+	local pier = map.checkpoints[nextIndex]
 	if
-		not round.checkpoint
-		and pos.Z <= -82
-		and pos.Z >= -98
+		pier
+		and math.abs(pos.Z - pier.Z) <= 8
 		and pos.Y >= 1
 		and h.FloorMaterial ~= Enum.Material.Air
 	then
-		round.checkpoint = true
-		tellTeam("중계소 도착  ·  이제 모두 여기서 복귀해요.")
+		round.checkpoint = nextIndex
+		tellTeam(
+			string.format(
+				"중계소 %d / %d  ·  파티 복귀 지점 저장",
+				nextIndex,
+				#map.checkpoints
+			)
+		)
+		dirty = true
 	end
 	if info.terminal and (pos - map.exit.Position).Magnitude > 11 then
 		info.terminal = false
 		channel:FireClient(p, "Close")
 	end
 	local wet, distance = Course.sense(root, h, now, round:settings().delay)
-	info.near = distance < 15 and info.stage ~= 3
+	info.near = distance < 15 and info.stage <= #Channels.bounds
 	if
 		wet
 		and (not info.wet or (now >= info.nextSplash and root.AssemblyLinearVelocity.Magnitude > 1))
 	then
-		Course.splash(pos)
+		if Course.splash(pos) then
+			info.rushUntil = now + 1.25
+			dirty = true
+		end
 		info.nextSplash = now + 1.25
 	end
 	if wet ~= info.wet then
@@ -302,7 +323,12 @@ local function interact(p: Player, index: number)
 	local now, uid = os.clock(), p.UserId
 	local info = status[p]
 	local root = getBody(p)
-	if not info or not root or not round:active(uid, now) or not round.checkpoint then
+	if
+		not info
+		or not root
+		or not round:active(uid, now)
+		or round.checkpoint < #map.checkpoints
+	then
 		return
 	end
 	local target = if index == 0 then map.exit else map.cameras[index]
@@ -388,7 +414,11 @@ local function request(p: Player, action: string, value: any)
 			toast(p, "암호가 달라요. 01번부터 순서대로 확인하세요.")
 			info.nextInput = now + 0.6
 		end
-	elseif action == "Throw" and typeof(value) == "Vector3" and root.Position.Z > -154 then
+	elseif
+		action == "Throw"
+		and typeof(value) == "Vector3"
+		and Channels.stage(root.Position.Z) <= #Channels.bounds
+	then
 		local member = round.members[uid]
 		if now < member.nextThrow then
 			return
@@ -431,6 +461,7 @@ local function connected(p: Player)
 		near = false,
 		stage = 1,
 		nextSplash = 0,
+		rushUntil = 0,
 		nextInput = 0,
 		terminal = false,
 		lastRoot = nil,
@@ -476,7 +507,7 @@ local function heartbeat(dt: number)
 		switchPhase()
 	end
 	if round.phase == "Playing" then
-		Course.step(math.min(accumulated, 0.2), now)
+		Course.step(math.min(accumulated, 0.2), now, round.elapsed)
 		for _, uid in returned do
 			local p = Players:GetPlayerByUserId(uid)
 			if p and status[p] then

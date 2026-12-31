@@ -22,18 +22,32 @@ local modes = {
 	{
 		id = "Easy",
 		name = "쉬움",
-		details = "추격자 1마리    /    복귀 5회    /    6분",
+		details = "수로당 1마리    /    복귀 5회    /    6분",
 	},
 	{
 		id = "Normal",
 		name = "일반",
-		details = "추격자 2마리    /    복귀 3회    /    5분",
+		details = "수로당 2마리    /    복귀 3회    /    5분",
 	},
 	{
 		id = "Hard",
 		name = "어려움",
-		details = "추격자 3마리    /    복귀 1회    /    4분",
+		details = "수로당 3마리    /    복귀 1회    /    4분",
 	},
+}
+
+local routeHints = {
+	"발판을 따라 첫 중계소로 가세요.",
+	"주황 발판은 밟으면 가라앉아요.",
+	"물이 차면 청록 발판을 피하세요.",
+	"청록은 수위, 주황은 침하에 주의!",
+}
+
+local tides: { [string]: { name: string, next: string, level: number, color: Color3 } } = {
+	Low = { name = "수위 낮음", next = "상승", level = 1, color = mint },
+	Rising = { name = "수위 상승", next = "최고 수위", level = 3, color = amber },
+	High = { name = "수위 높음", next = "하강", level = 4, color = coral },
+	Falling = { name = "수위 하강", next = "최저 수위", level = 2, color = amber },
 }
 
 local function clock(seconds: number)
@@ -181,12 +195,12 @@ end
 local function lobbyView(root: Frame, send: (string, string?) -> ())
 	local host, available = false, false
 	sonar(root)
-	label(root, "CO-OP   /   01", 78, 14, 160, 17, 12, mint, nil, Enum.Font.Code)
+	label(root, "CO-OP   /   1–4", 78, 14, 160, 17, 12, mint, nil, Enum.Font.Code)
 	label(root, "해무 관측소", 76, 30, 190, 38, 29, white)
-	label(root, "v0.1.0", 237, 16, 81, 16, 13, muted, Enum.TextXAlignment.Right, Enum.Font.Code)
+	label(root, "v0.2.0", 237, 16, 81, 16, 13, muted, Enum.TextXAlignment.Right, Enum.Font.Code)
 	label(
 		root,
-		"물소리를 피하고 숫자 네 개를 촬영해 탈출하세요.",
+		"네 수로를 건너 기록실의 숫자 네 개를 찍으세요.",
 		20,
 		75,
 		302,
@@ -360,7 +374,16 @@ local function viewfinder(parent: Frame)
 	local frame = box(parent, "Viewfinder", 0, 0, 216, 134, navy)
 	frame.BackgroundTransparency = 1
 	frame.AnchorPoint = center
-	frame.Position = UDim2.fromScale(0.5, 0.5)
+	-- Keep the pillar interaction prompt and overhead markers visible.
+	frame.Position = UDim2.fromScale(0.5, 0.74)
+	local scale = Instance.new("UIScale")
+	scale.Parent = frame
+	local function fit()
+		scale.Scale =
+			math.clamp(math.min(parent.AbsoluteSize.Y / 360, parent.AbsoluteSize.X / 360), 0.55, 1)
+	end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
 	for _, x in { 0, 1 } do
 		for _, y in { 0, 1 } do
 			box(frame, "Line", x * 192, y * 131, 24, 3, mint)
@@ -414,13 +437,6 @@ function Interface.new(send: (string, string?) -> ())
 		end
 	end)
 
-	-- Leave the chat toggle available without covering the first mission card.
-	task.defer(function()
-		pcall(function()
-			StarterGui:SetCore("ChatActive", false)
-		end)
-	end)
-
 	local root = box(gui, "SafeArea", 0, 0, 0, 0, navy)
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundTransparency = 1
@@ -444,7 +460,16 @@ function Interface.new(send: (string, string?) -> ())
 	local mission = panel("Mission", 246, 66, 1)
 	mission.AnchorPoint = Vector2.zero
 	mission.Position = xy(10, 8)
-	local stage = label(mission, "", 14, 8, 214, 22, 16, mint)
+	local stage = label(mission, "", 14, 8, 122, 22, 16, mint)
+	local checkpoint = label(mission, "", 126, 8, 106, 22, 13, muted, Enum.TextXAlignment.Right)
+	local tide = panel("Tide", 202, 56, 1)
+	local meter = {}
+	for i = 1, 4 do
+		local h = 6 + i * 6
+		table.insert(meter, box(tide, "Level" .. i, 7 + i * 8, 43 - h, 5, h, steel, 2))
+	end
+	local level = label(tide, "", 57, 5, 133, 23, 16, mint)
+	local prediction = label(tide, "", 57, 27, 136, 23, 14, white)
 	local hint = label(mission, "", 14, 32, 221, 24, 14, white)
 	local watch = panel("Watch", 110, 66, 1)
 	watch.AnchorPoint = Vector2.new(1, 0)
@@ -494,6 +519,8 @@ function Interface.new(send: (string, string?) -> ())
 	caption.TextWrapped = true
 	caption.TextTruncate = Enum.TextTruncate.None
 	local toastId = 0
+	local showingPhoto = false
+	local shotId = 0
 
 	-- Keep the controls clear of Roblox's touch joystick and jump button.
 	local function resize()
@@ -503,7 +530,7 @@ function Interface.new(send: (string, string?) -> ())
 		end
 		local mobile = Input.TouchEnabled
 		local scale = math.clamp(math.min(width / 405, height / 310), 0.65, 1.12)
-		local roomy = width >= 736 * scale
+		local roomy = width >= 755 * scale
 		for p, factor in scales do
 			factor.Scale =
 				math.min(scale, (width - 24) / p.Size.X.Offset, (height - 14) / p.Size.Y.Offset)
@@ -515,11 +542,22 @@ function Interface.new(send: (string, string?) -> ())
 			lobby.AnchorPoint = center
 			lobby.Position = UDim2.fromScale(0.5, 0.5)
 		end
-		photos.AnchorPoint = Vector2.new(0.5, 0)
-		photos.Position = UDim2.new(0.5, 0, 0, if roomy then 8 else 14 + 66 * scale)
+		photos.AnchorPoint = if roomy then Vector2.new(0.5, 0) else Vector2.zero
+		photos.Position = if roomy then UDim2.new(0.5, 0, 0, 8) else xy(10, 14 + 66 * scale)
+		tide.AnchorPoint = if roomy then Vector2.new(1, 0) else Vector2.zero
+		tide.Position = if roomy
+			then UDim2.new(1, -18 - 110 * scale, 0, 8)
+			else xy(10, 14 + 66 * scale)
 		cast.AnchorPoint = if mobile then Vector2.new(1, 0.5) else Vector2.new(0.5, 1)
 		cast.Position = if mobile then UDim2.new(1, -14, 0.38, 0) else UDim2.new(0.5, 0, 1, -12)
-		danger.Position = UDim2.new(0.5, 0, 0, 18 + 86 * scale)
+		danger.Position = UDim2.new(0.5, 0, 0, if roomy then 16 + 86 * scale else 22 + 140 * scale)
+		if roomy then
+			-- The next landing and the relay sign stay clear of the alert.
+			danger.Position = xy(10 + 146 * scale, 16 + 84 * scale)
+		elseif width >= 654 * scale + 40 then
+			-- Second row of a short landscape screen, between the tide meter and throw key.
+			danger.Position = UDim2.new(0.5, 34 * scale, 0, 14 + 94 * scale)
+		end
 		downed.Position = UDim2.fromScale(0.5, 0.56)
 		banner.Position = UDim2.new(0.5, 0, 1, -(if mobile then 36 else 96) * scale)
 	end
@@ -532,7 +570,7 @@ function Interface.new(send: (string, string?) -> ())
 		toastId += 1
 		local id = toastId
 		caption.Text = text
-		banner.Visible = true
+		banner.Visible = not showingPhoto
 		task.delay(2.25, function()
 			if id == toastId then
 				banner.Visible = false
@@ -542,6 +580,7 @@ function Interface.new(send: (string, string?) -> ())
 	function api:keypad()
 		if state and state.playing and state.phase == "Playing" and not state.down then
 			reveal(nil, nil)
+			showingPhoto = false
 			banner.Visible = false
 			openKeypad(state.digits)
 		end
@@ -556,13 +595,23 @@ function Interface.new(send: (string, string?) -> ())
 	end
 	function api:photo(index: number, digit: string)
 		if not lock.Visible then
+			banner.Visible = false
+			shotId += 1
+			local shot = shotId
+			showingPhoto = true
 			reveal(index, digit)
+			task.delay(1.35, function()
+				if shot == shotId then
+					showingPhoto = false
+				end
+			end)
 		end
 	end
 
 	function api:update(s: any)
 		if state and s.phase ~= state.phase then
 			reveal(nil, nil)
+			showingPhoto = false
 			banner.Visible = false
 		end
 		state = s
@@ -603,9 +652,14 @@ function Interface.new(send: (string, string?) -> ())
 				.. string.format("    %d초", seconds)
 		end
 		mission.Visible = active and not lock.Visible
-		watch.Visible = active
-		photos.Visible = active and not lock.Visible and (s.stage == 3 or s.digits ~= "----")
-		cast.Visible = active and not s.down and not lock.Visible and s.stage ~= 3
+		local archive = s.stage == 5
+		watch.Visible = active and not lock.Visible
+		tide.Visible = active and not archive and not s.down
+		checkpoint.Visible = not archive
+		lives.Visible = not archive
+		timer.Position = xy(0, if archive then 16 else 4)
+		photos.Visible = active and not lock.Visible and archive
+		cast.Visible = active and not s.down and not lock.Visible and not archive
 		downed.Visible = active and s.down
 		danger.Visible = false
 		if not active then
@@ -615,17 +669,26 @@ function Interface.new(send: (string, string?) -> ())
 		timer.TextColor3 = if seconds <= 30 then coral else white
 		lives.Text = string.format("공동 복귀   %d", s.recoveries)
 		lives.TextColor3 = if s.recoveries == 0 then amber else mint
-		if s.stage == 3 then
-			stage.Text = "03    /    기록실"
+		if archive then
+			stage.Text = "05    /    기록실"
 			hint.Text = if string.find(s.digits, "-", 1, true)
-				then "기둥 네 곳을 촬영하세요."
-				else "출구에 01번부터 순서대로 입력하세요."
-		elseif s.stage == 2 then
-			stage.Text = "02    /    제2 수로"
-			hint.Text = "무너지는 발판을 조심하세요."
+				then "기둥 네 곳의 숫자를 촬영하세요."
+				else "01번부터 순서대로 입력하세요."
 		else
-			stage.Text = "01    /    제1 수로"
-			hint.Text = "발판을 따라 수로를 건너세요."
+			local section = math.clamp(s.stage or 1, 1, 4)
+			stage.Text = string.format("%02d    /    제%d 수로", section, section)
+			checkpoint.Text = string.format("중계소   %d / 3", (s.checkpoint or 0))
+			checkpoint.TextColor3 = if (s.checkpoint or 0) > 0 then mint else muted
+			hint.Text = routeHints[section]
+			local wave = tides[s.tide] or tides.Low
+			local eta = math.max(0, math.ceil(s.tideTime or 0))
+			level.Text = wave.name
+			level.TextColor3 = wave.color
+			prediction.Text = string.format("%d초 뒤 %s", eta, wave.next)
+			prediction.TextColor3 = if s.tide == "Low" and eta <= 3 then amber else white
+			for index, bar in meter do
+				bar.BackgroundColor3 = if index <= wave.level then wave.color else steel
+			end
 		end
 		for i, digit in snapshots do
 			digit.Text = s.digits:sub(i, i)
@@ -656,14 +719,16 @@ function Interface.new(send: (string, string?) -> ())
 					break
 				end
 			end
-			if s.wet then
+			if s.rush and not archive then
+				warning.Text = "돌진 경보!   즉시 발판으로 올라가세요."
+			elseif s.wet and not archive then
 				warning.Text = if s.near
 					then "추격자 접근 중!    물에서 나가세요."
 					else "물소리가 났어요. 발판 위로 올라가세요."
-			elseif s.near and s.stage ~= 3 and warning.Text == "" then
+			elseif s.near and not archive and warning.Text == "" then
 				warning.Text = "추격자 접근 중    /    조약돌로 유인하세요."
 			end
-			warning.TextColor3 = if s.wet then coral else amber
+			warning.TextColor3 = if not archive and (s.wet or s.rush) then coral else amber
 			danger.Visible = warning.Text ~= ""
 		end
 	end

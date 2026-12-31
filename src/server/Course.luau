@@ -1,10 +1,18 @@
 --!strict
 local TweenService = game:GetService("TweenService")
+local Channels = require(script.Parent.Channels)
 local Hunter = require(script.Parent.Hunter)
 local world = require(script.Parent.Observatory).build()
 local Course = { map = world }
 
-local waterY = world.water.Position.Y + world.water.Size.Y / 2
+local waterY = Channels.low
+local base = world.surface.CFrame
+local function setWater(y: number)
+	if y ~= waterY then
+		waterY = y
+		world.surface.CFrame = base + Vector3.new(0, y - Channels.low, 0)
+	end
+end
 local closed = world.gate.CFrame
 local gateTween: Tween? = nil
 local pack: Hunter.Pack? = nil
@@ -52,6 +60,7 @@ local function restore(tile: BasePart, plate: Plate)
 end
 
 function Course.stop(won: boolean)
+	setWater(Channels.low)
 	if pack then
 		pack:destroy()
 		pack = nil
@@ -90,12 +99,14 @@ function Course.develop(index: number)
 	world.cameras[index].Color = Color3.fromRGB(82, 255, 191)
 end
 
-function Course.step(dt: number, now: number)
+function Course.step(dt: number, now: number, roundTime: number)
 	local active = pack
 	if not active then
 		return
 	end
-	active:step(dt)
+	local _, _, y = Channels.tide(roundTime)
+	setWater(y)
+	active:step(dt, y)
 	for tile, plate in plates do
 		local at = plate.sinkAt
 		if at and now >= at then
@@ -114,7 +125,8 @@ function Course.step(dt: number, now: number)
 	for stone, flight in stones do
 		flight.elapsed += dt
 		local t = math.min(1, flight.elapsed / 0.45)
-		stone.Position = flight.start:Lerp(flight.finish, t) + Vector3.new(0, 24 * t * (1 - t), 0)
+		local target = Vector3.new(flight.finish.X, waterY, flight.finish.Z)
+		stone.Position = flight.start:Lerp(target, t) + Vector3.new(0, 24 * t * (1 - t), 0)
 		if t >= 1 then
 			stones[stone] = nil
 			stone:Destroy()
@@ -142,12 +154,15 @@ function Course.sense(
 	if not hit then
 		return false, distance
 	end
-	if hit.Instance == world.water then
+	if
+		hit.Instance == world.water
+		or (hit.Instance.Name == "LowFloat" and hit.Position.Y <= waterY)
+	then
 		-- Root height varies between R6, R15 and scaled avatars. Avoid counting a
 		-- player standing on the edge of a float with their center over water.
 		local hip = if humanoid.RigType == Enum.HumanoidRigType.R6 then 2 else humanoid.HipHeight
 		local footY = pos.Y - root.Size.Y / 2 - hip
-		return footY <= waterY + 0.85, distance
+		return footY <= hit.Position.Y + 0.85, distance
 	end
 	local plate = plates[hit.Instance]
 	if plate and not plate.sinkAt then
@@ -157,20 +172,14 @@ function Course.sense(
 	return false, distance
 end
 
-function Course.splash(point: Vector3)
-	if pack then
-		pack:noise(point, false)
-	end
+function Course.splash(point: Vector3): boolean
+	return if pack then pack:noise(point, false) else false
 end
 
 local function landing(from: Vector3, heading: Vector3): Vector3?
 	local aim = from + heading * 26
-	-- On the shared pier either channel is reachable. Aim toward the one ahead.
-	local onPier = from.Z <= -82 and from.Z >= -98
-	local second = if onPier
-		then heading.Z < 0 or (heading.Z == 0 and from.Z < -90)
-		else from.Z < -90
-	local low, high = if second then -153 else -81, if second then -99 else -32
+	local channel = Channels.bounds[Channels.aim(from.Z, heading.Z)]
+	local low, high = 1 - channel.far, -1 - channel.near
 	local side = Vector3.new(-heading.Z, 0, heading.X)
 	for _, offset in { 0, 5, -5, 10, -10, 15, -15 } do
 		local test = aim + side * offset

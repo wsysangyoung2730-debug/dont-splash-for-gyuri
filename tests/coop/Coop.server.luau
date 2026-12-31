@@ -69,10 +69,13 @@ assert(
 	"free rescue nearby"
 )
 print("[Coop] PASS distance and free rescue")
-move(host, map.checkpoint)
-waitFor("shared checkpoint", function()
-	return session.checkpoint
-end)
+for index, pier in map.checkpoints do
+	move(host, pier)
+	waitFor("shared checkpoint", function()
+		return session.checkpoint == index
+	end)
+end
+both("checkpoint")
 session.secret = "0716"
 for i, target in map.cameras do
 	local player = if i % 2 == 1 then host else guest
