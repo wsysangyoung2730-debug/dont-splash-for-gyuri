@@ -7,6 +7,12 @@ local Hunter = {}
 Hunter.__index = Hunter
 
 local Channels = require(script.Parent.Channels)
+local CueBus = require(script.Parent.CueBus)
+local DEEP = -4.6
+local EMERGE = 0.15
+local REACH = 0.72
+local DIVE = 0.63
+local EDGE = Channels.halfWidth - 1
 local SEA = Channels.low
 local LOCK = 3.2
 local CHANNELS = Channels.bounds
@@ -45,17 +51,6 @@ local function part(
 	return p
 end
 
-local function sound(parent: BasePart, file: string, pitch: number, volume: number): Sound
-	local s = Instance.new("Sound")
-	s.SoundId = "rbxasset://sounds/" .. file
-	s.RollOffMinDistance = 8
-	s.RollOffMaxDistance = 86
-	s.Volume = volume
-	s.PlaybackSpeed = pitch
-	s.Parent = parent
-	return s
-end
-
 local function ripple(parent: Instance, pos: Vector3, decoy: boolean, waterY: number): Part
 	local marker = part(parent, "Echo", v(1, 0.05, 1), cf(pos.X, waterY + 0.17, pos.Z), CYAN)
 	marker.Transparency = 1
@@ -81,7 +76,7 @@ local function ripple(parent: Instance, pos: Vector3, decoy: boolean, waterY: nu
 		TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, if decoy then 2 else 0)
 	TweenService:Create(marker, info, { Size = v(18, 0.05, 18) }):Play()
 	TweenService:Create(edge, info, { Transparency = 1 }):Play()
-	sound(marker, "impact_water.mp3", if decoy then 1.7 else 0.95, 0.45):Play()
+	CueBus.emit(if decoy then "Stone" else "Splash", v(pos.X, waterY, pos.Z), 0)
 	Debris:AddItem(marker, 3.1)
 	return marker
 end
@@ -93,7 +88,8 @@ local function wake(hull: BasePart, side: number)
 	a.Parent, b.Parent = hull, hull
 	local trail = Instance.new("Trail")
 	trail.Attachment0, trail.Attachment1 = a, b
-	trail.Lifetime = 0.66
+	trail.Lifetime = 0.28
+	trail.Enabled = false
 	trail.Color = ColorSequence.new(CYAN, Color3.fromRGB(187, 245, 255))
 	trail.Transparency = NumberSequence.new(0.25, 1)
 	trail.LightEmission = 0.7
@@ -102,23 +98,81 @@ local function wake(hull: BasePart, side: number)
 	return trail
 end
 
+-- Keep the emitter at sea level while the fins clear the surface. Both bursts use
+-- particles simulated on each client, never replicated physics parts.
+local function foam(model: Instance, point: Vector3)
+	local anchor = part(model, "FoamLine", v(3, 0.08, 3), cf(point), CYAN)
+	anchor.Transparency = 1
+	local drops = Instance.new("ParticleEmitter")
+	drops.Name = "Spindrift"
+	drops.Texture = "rbxasset://textures/particles/SquareParticle.png"
+	drops.Color = ColorSequence.new(Color3.fromRGB(213, 255, 255), Color3.fromRGB(94, 219, 255))
+	drops.LightEmission = 0.38
+	drops.Orientation = Enum.ParticleOrientation.VelocityParallel
+	drops.Squash = NumberSequence.new(1.3, 0.4)
+	drops.Transparency = NumberSequence.new(0.03, 0.87)
+	drops.Lifetime = NumberRange.new(0.37, 0.69)
+	drops.Size = NumberSequence.new(0.38, 0.1)
+	drops.Speed = NumberRange.new(19, 35)
+	drops.SpreadAngle = Vector2.new(56, 56)
+	drops.Acceleration = v(0, -99, 0)
+	drops.Rate = 0
+	drops.Parent = anchor
+
+	local froth = Instance.new("ParticleEmitter")
+	froth.Name = "SeaFoam"
+	froth.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	froth.Color = ColorSequence.new(Color3.fromRGB(216, 252, 255), Color3.fromRGB(115, 222, 245))
+	froth.Speed = NumberRange.new(7, 14)
+	froth.SpreadAngle = Vector2.new(78, 78)
+	froth.Lifetime = NumberRange.new(0.32, 0.58)
+	froth.Size = NumberSequence.new(1.25, 4.1)
+	froth.Acceleration = v(0, -37, 0)
+	froth.Transparency = NumberSequence.new(0.17, 1)
+	froth.Rotation = NumberRange.new(-180, 180)
+	froth.RotSpeed = NumberRange.new(-110, 110)
+	froth.LightEmission = 0.35
+	froth.Rate = 0
+	froth.Parent = anchor
+
+	-- Quiet, tapering twin wakes are the only sign of a submerged patrol.
+	local ripples: { Trail } = {}
+	for _, side in { -1, 1 } do
+		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+		a.Position, b.Position = v(side * 0.7, 0, 0), v(side * 1.04, 0, 0.6)
+		a.Parent, b.Parent = anchor, anchor
+		local mark = Instance.new("Trail")
+		mark.Attachment0, mark.Attachment1 = a, b
+		mark.Lifetime = 0.55
+		mark.Color = ColorSequence.new(Color3.fromRGB(182, 245, 255))
+		mark.WidthScale = NumberSequence.new(0.25, 1.5)
+		mark.Transparency = NumberSequence.new(0.56, 1)
+		mark.Parent = anchor
+		table.insert(ripples, mark)
+	end
+	return { anchor = anchor, drops = drops, froth = froth, ripples = ripples }
+end
+
 -- Build each articulated assembly in its own local space.
-local function createRay(parent: Instance, index: number, point: Vector3, channel: number)
+local function createRay(
+	parent: Instance,
+	index: number,
+	point: Vector3,
+	channel: number,
+	slot: number
+)
 	local model = Instance.new("Model")
 	model.Name = "SonarRay" .. index
 	local hull = part(model, "Hull", v(3.9, 2, 5), ORIGIN, ABYSS, Enum.PartType.Ball)
 	model.PrimaryPart = hull
 	part(model, "Carapace", v(3.2, 1.2, 3.8), cf(0, 0.6, 0.1), STEEL, Enum.PartType.Ball)
-	part(model, "Keel", v(0.45, 0.55, 4.8), cf(0, 0.15, 3.7) * rot(0.08, 0, 0), ABYSS)
-	part(
-		model,
-		"TailLight",
-		v(0.18, 0.22, 2.3),
-		cf(0, 0.23, 4.9) * rot(0.08, 0, 0),
-		CYAN,
-		nil,
-		true
-	)
+	local tail = Instance.new("Model")
+	tail.Name = "Sting"
+	local keel = part(tail, "Keel", v(0.45, 0.55, 4.8), cf(0, 0, 2.4), ABYSS)
+	keel.PivotOffset = keel.CFrame:Inverse()
+	tail.PrimaryPart = keel
+	tail.Parent = model
+	part(tail, "TailLight", v(0.18, 0.22, 2.3), cf(0, 0.28, 3.6), CYAN, nil, true)
 	part(
 		model,
 		"Socket",
@@ -130,23 +184,23 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 	local lens = part(
 		model,
 		"Sonar",
-		v(1.34, 1.34, 0.72),
+		v(1.55, 1.55, 0.72),
 		cf(0, 0.25, -2.51),
 		CYAN,
 		Enum.PartType.Ball,
 		true
 	)
-	part(model, "Iris", v(0.18, 0.85, 0.16), cf(0, 0.25, -2.85), ABYSS)
+	local iris = part(model, "Iris", v(0.18, 0.9, 0.16), cf(0, 0.25, -2.85), ABYSS)
 	local lamp = Instance.new("PointLight")
 	lamp.Range = 14
 	lamp.Color = CYAN
-	lamp.Brightness = 1.25
+	lamp.Brightness = 0
 	lamp.Parent = lens
 
 	local bubbles = Instance.new("ParticleEmitter")
 	bubbles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	bubbles.Color = ColorSequence.new(Color3.fromRGB(191, 251, 255))
-	bubbles.Rate = 10
+	bubbles.Rate = 0
 	bubbles.Speed = NumberRange.new(1.5, 3)
 	bubbles.Lifetime = NumberRange.new(0.35, 1)
 	bubbles.Size = NumberSequence.new(0.32, 0)
@@ -210,7 +264,7 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 		)
 	)
 	antenna.Parent = model
-	local rush = sound(hull, "action_swim.mp3", 0.5, 0.3)
+
 	local armor: { Part } = {}
 	for _, node in model:GetDescendants() do
 		if node:IsA("Part") then
@@ -221,7 +275,8 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 			end
 		end
 	end
-	model:PivotTo(cf(point + v(0, SEA + 1.73, 0)))
+	model:PivotTo(cf(point + v(0, SEA + DEEP, 0)))
+	local spray = foam(parent, point + v(0, SEA + 0.1, 0))
 	model.Parent = parent
 	return {
 		body = model,
@@ -229,7 +284,12 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 		antenna = antenna,
 		lamp = lamp,
 		lights = lights,
-		rush = rush,
+		iris = iris,
+		tail = tail,
+		spray = spray,
+		breached = false,
+		landed = false,
+		slot = slot,
 		pos = point,
 		target = point,
 		angle = math.pi,
@@ -240,6 +300,7 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 		armor = armor,
 		wakes = wakes,
 		mist = bubbles,
+		parked = true,
 		nextPose = 0,
 		launch = point,
 		began = 0,
@@ -247,7 +308,7 @@ local function createRay(parent: Instance, index: number, point: Vector3, channe
 	}
 end
 
-type Ray = typeof(createRay(Instance.new("Folder"), 1, Vector3.zero, 1))
+type Ray = typeof(createRay(Instance.new("Folder"), 1, Vector3.zero, 1, 1))
 type State = {
 	root: Folder,
 	rays: { Ray },
@@ -255,6 +316,7 @@ type State = {
 	time: number,
 	waterY: number,
 	rings: { Part },
+	params: RaycastParams,
 }
 export type Pack = typeof(setmetatable({} :: State, Hunter))
 
@@ -271,11 +333,22 @@ function Hunter.new(parent: Instance, count: number, speed: number): Pack
 			v(11 * side, 0, -channel.near - 10),
 		}
 		for slot = 1, math.clamp(count, 1, 3) do
-			table.insert(rays, createRay(root, #rays + 1, points[slot], i))
+			table.insert(rays, createRay(root, #rays + 1, points[slot], i, slot))
 		end
 	end
-	local state: State =
-		{ root = root, rays = rays, speed = speed, time = 0, waterY = SEA, rings = {} }
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { parent }
+	params.RespectCanCollide = true
+	local state: State = {
+		root = root,
+		rays = rays,
+		speed = speed,
+		time = 0,
+		waterY = SEA,
+		rings = {},
+		params = params,
+	}
 	return setmetatable(state, Hunter)
 end
 
@@ -292,7 +365,7 @@ local function mode(ray: Ray, nextMode: string)
 	local color = if nextMode == "lure" then GOLD elseif nextMode == "hunt" then RED else CYAN
 	ray.lamp.Color = color
 	ray.lamp.Range = if active then 21 else 14
-	ray.lamp.Brightness = if active then 4 else 1.25
+	ray.lamp.Brightness = if active then 4 else 0
 	for _, light in ray.lights do
 		light.Color = color
 	end
@@ -304,11 +377,7 @@ local function mode(ray: Ray, nextMode: string)
 		trail.WidthScale = NumberSequence.new(if active then 3.5 else 1, 0)
 	end
 	ray.mist.Color = ColorSequence.new(color, Color3.fromRGB(191, 251, 255))
-	ray.mist.Rate = if active then 46 else 6
-	if active then
-		ray.rush:Play()
-		ray.mist:Emit(14)
-	end
+	ray.iris.Size = if active then v(0.42, 1.14, 0.18) else v(0.18, 0.9, 0.16)
 end
 
 local function flat(point: Vector3): Vector3
@@ -320,11 +389,60 @@ function Hunter.distance(self: Pack, point: Vector3): number
 	local pos = flat(point)
 	local best = math.huge
 	for _, ray in self.rays do
-		if ray.channel == channel then
-			best = math.min(best, (ray.pos - pos).Magnitude)
+		if
+			ray.channel == channel
+			and ray.mode == "hunt"
+			and ray.breached
+			and self.time < ray.untilTime - DIVE
+		then
+			-- A flyover warns the HUD, but must never count as a hit.
+			local d = (ray.pos - pos).Magnitude
+			best = math.min(best, if ray.landed then d else math.max(5, d))
 		end
 	end
 	return best
+end
+
+-- Select an open patch ahead of the splash. The ray can reposition only
+-- underwater. It must swim the last stretch in view, even on a direct hit
+-- above its resting spot. The side slots fan out on multi-ray charges.
+local function surfacePoint(ray: Ray, target: Vector3, params: RaycastParams): Vector3
+	local bounds = CHANNELS[ray.channel]
+	local margin = EDGE - 5
+	local offset = if ray.slot == 1 then 0 elseif ray.slot == 2 then -13 else 13
+	local fallback = ray.pos
+	local best = math.huge
+	for _, shift in { 0, -8, 8, -16, 16, -24, 24, -34, 34 } do
+		local dx = offset + shift
+		local x = math.clamp(target.X + dx, -margin, margin)
+		local z = math.max(target.Z - math.max(9, 23 - math.abs(dx) * 0.48), 5 - bounds.far)
+		local candidate = v(x, 0, z)
+		local distance = (candidate - target).Magnitude
+		if distance < 14 or distance > 30 then
+			continue
+		end
+		local hit = workspace:Raycast(candidate + v(0, 6, 0), v(0, -12, 0), params)
+		if not hit or hit.Instance.Name == "Flood" then
+			return candidate
+		end
+		if math.abs(distance - 22) < best then
+			best = math.abs(distance - 22)
+			fallback = candidate
+		end
+	end
+	return fallback
+end
+
+local function sprayState(ray: Ray, wet: boolean, charging: boolean)
+	for _, trail in ray.spray.ripples do
+		trail.Enabled = wet
+	end
+	for _, trail in ray.wakes do
+		trail.Enabled = charging
+	end
+	ray.spray.froth.Rate = if charging then 58 else 0
+	ray.spray.drops.Rate = if charging then 62 else 0
+	ray.mist.Rate = if charging then 27 else 0
 end
 
 function Hunter.noise(self: Pack, point: Vector3, decoy: boolean): boolean
@@ -332,67 +450,123 @@ function Hunter.noise(self: Pack, point: Vector3, decoy: boolean): boolean
 	if not channel or #self.rays == 0 then
 		return false
 	end
-	local target = v(math.clamp(point.X, -31, 31), 0, point.Z)
+	local target = v(math.clamp(point.X, -EDGE, EDGE), 0, point.Z)
 	table.insert(self.rings, ripple(self.root, target, decoy, self.waterY))
+	local nearest = math.huge
+	-- Detection is independent of the contact distance. A subdued or airborne
+	-- hunter is not a hazard, but the nearest free patrol can still hear you.
+	for _, ray in self.rays do
+		if ray.channel == channel and ray.mode ~= "lure" and (ray.mode ~= "hunt" or ray.landed) then
+			nearest = math.min(nearest, (ray.pos - target).Magnitude)
+		end
+	end
 	local reacted = false
-	local nearest = self:distance(target)
 	for _, ray in self.rays do
 		if ray.channel ~= channel then
 			continue
 		end
-		if not decoy and ray.mode == "lure" and self.time < ray.untilTime then
-			continue
-		end
 		local d = (ray.pos - target).Magnitude
-		-- A stone distracts the entire basin. A splash summons nearby rays and
-		-- always reaches at least the nearest one, even in an empty corner.
-		if not decoy and d > 34 and d > nearest then
-			continue
-		end
-		-- Let a committed dash finish. Repeated footsteps should not reset
-		-- its wind-up; only a newly thrown lure can interrupt it.
-		if not decoy and ray.mode == "hunt" and self.time < ray.began + ray.travel then
-			continue
+		if not decoy then
+			if ray.mode == "lure" or (ray.mode == "hunt" and not ray.landed) then
+				continue
+			end
+			if d > 34 and d > nearest then
+				continue
+			end
 		end
 		reacted = true
-		ray.launch = ray.pos
+		local surfaced = ray.mode == "lure" or ray.mode == "hunt"
+		ray.launch = if surfaced then ray.pos else surfacePoint(ray, target, self.params)
 		ray.began = self.time
 		ray.target = target
 		ray.travel = math.clamp(1.1 + (d - 28) * 0.004 - (self.speed - 14) * 0.035, 0.74, 1.25)
-		ray.untilTime = self.time + (if decoy then LOCK else ray.travel + 1.35)
+		ray.untilTime = self.time + (if decoy then LOCK else ray.travel + REACH + DIVE)
+		ray.breached, ray.landed = false, false
+		ray.nextPose = 0
+		ray.parked = false
+		sprayState(ray, false, false)
+		ray.spray.anchor.Position = ray.launch + v(0, self.waterY + 0.14, 0)
 		mode(ray, if decoy then "lure" else "hunt")
 	end
 	return reacted
 end
 
+local function burst(ray: Ray, launch: boolean, waterY: number, now: number)
+	local point = (if launch then ray.launch else ray.target) + v(0, waterY, 0)
+	local spray = ray.spray
+	spray.anchor.Position = point + v(0, 0.14, 0)
+	spray.drops:Emit(if launch then 52 else 37)
+	spray.froth:Emit(if launch then 23 else 15)
+	sprayState(ray, true, launch)
+	if ray.mode == "hunt" then
+		CueBus.emit(
+			if launch then "Breach" else "Land",
+			point,
+			if launch then math.max(0, ray.began + ray.travel - now) else 0
+		)
+	end
+end
+
+-- A steep launch, a ballistic arc that levels into a sprint and a short
+-- surface hold. Both the visuals and damage use the server's phase clock.
+local function pose(ray: Ray, now: number, t: number): (number, number, number)
+	local wave = math.sin(now * 2.4 + ray.phase)
+	if t < EMERGE then
+		local rise = t / EMERGE
+		return DEEP * (1 - rise * rise), 0.82 * rise, 0.72 * rise
+	end
+	if t < 1 then
+		local u = math.min(1, (t - EMERGE) / 0.62)
+		local arc = 4 * u * (1 - u)
+		return 5.2 * arc + 1.28 * u, 0.82 * (1 - u) - 0.56 * arc * u, 0.72 * (1 - u) - 0.65 * arc
+	end
+	local dive = math.clamp(1 - (ray.untilTime - now) / DIVE, 0, 1)
+	local settle = math.clamp((now - ray.began - ray.travel) / 0.22, 0, 1)
+	local impact = math.sin(settle * math.pi)
+	return 1.28
+		- 0.6 * impact
+		+ wave * 0.16
+		+ (DEEP - 1.28) * (0.5 - 0.5 * math.cos(dive * math.pi)),
+		-0.16 * impact - 0.83 * math.sin(dive * math.pi),
+		0.23 * impact
+end
+
 local function steer(ray: Ray, now: number, dt: number, speed: number, waterY: number)
+	local active = ray.mode == "hunt" or ray.mode == "lure"
+	local t = math.clamp((now - ray.began) / ray.travel, 0, 1)
+	-- Crossing checks are latched rather than equality tests so combined
+	-- server steps cannot skip the breach or play an impact twice.
+	if active then
+		if not ray.breached and t >= EMERGE then
+			ray.breached = true
+			burst(ray, true, waterY, now)
+		end
+		if not ray.landed and t >= 1 then
+			ray.landed = true
+			ray.pos = ray.target
+			burst(ray, false, waterY, now)
+		end
+	end
 	if now >= ray.untilTime then
 		if ray.mode == "idle" then
 			local limits = CHANNELS[ray.channel]
 			local z = math.random(7 - limits.far, -limits.near - 7)
-			ray.target = v(math.random(-24, 24), 0, z)
+			ray.target = v(math.random(7 - EDGE, EDGE - 7), 0, z)
 			ray.untilTime = now + 6
 			mode(ray, "patrol")
 		else
 			ray.untilTime = now + 0.8
 			mode(ray, "idle")
 		end
+		active = false
 	end
-	local active = ray.mode == "hunt" or ray.mode == "lure"
-	local delta = ray.target - ray.pos
-	local t = math.clamp((now - ray.began) / ray.travel, 0, 1)
-	local charging = active and t < 1
-	if ray.mode ~= "idle" and delta.Magnitude > 0.01 then
-		local heading = math.atan2(-delta.X, -delta.Z)
-		local turn = (heading - ray.angle + math.pi) % (2 * math.pi) - math.pi
-		local turnLimit = dt * (if active then 20 else 7)
-		ray.angle += math.clamp(turn, -turnLimit, turnLimit)
-	end
+
 	if active then
-		-- Telegraph the turn in place, accelerate, then brake at the exact echo.
-		local u = math.clamp((t - 0.15) / 0.85, 0, 1)
-		ray.pos = ray.launch:Lerp(ray.target, u * u * (3 - 2 * u))
+		local u = math.clamp((t - EMERGE) / (1 - EMERGE), 0, 1)
+		-- A late acceleration lets the silhouette read before the dash.
+		ray.pos = ray.launch:Lerp(ray.target, u * u * (2 - u))
 	elseif ray.mode == "patrol" then
+		local delta = ray.target - ray.pos
 		if delta.Magnitude > 0.2 then
 			ray.pos += delta.Unit * math.min(delta.Magnitude, dt * speed * 0.36)
 		else
@@ -400,26 +574,46 @@ local function steer(ray: Ray, now: number, dt: number, speed: number, waterY: n
 		end
 	end
 
-	-- 12 rays on hard. Keep sensing at full rate and throttle idle transforms.
-	if not charging and now < ray.nextPose then
+	local delta = ray.target - ray.pos
+	if ray.mode ~= "idle" and delta.Magnitude > 0.01 then
+		local heading = math.atan2(-delta.X, -delta.Z)
+		local turn = (heading - ray.angle + math.pi) % (2 * math.pi) - math.pi
+		local turnLimit = dt * (if active then 31 else 7)
+		ray.angle += math.clamp(turn, -turnLimit, turnLimit)
+	end
+	-- Idle patrols are completely submerged. Only the foam anchor needs
+	-- cadence there; keep their articulated poses still until the next call.
+	if now < ray.nextPose then
 		return
 	end
-	ray.nextPose = if charging then now else now + 0.12
-	local wave = now * (if charging then 11 else 3.4) + ray.phase
-	local breach = if charging then 1.25 * math.sin(t * math.pi) else 0
-	local y = waterY + 1.73 + math.sin(now * 2.4 + ray.phase) * 0.28 + breach
-	local base = cf(ray.pos + v(0, y, 0)) * rot(0, ray.angle, 0) * rot(0.05 * math.cos(wave), 0, 0)
+	ray.nextPose = if active then now else now + 0.22
+	local heading = rot(0, ray.angle, 0)
+	ray.spray.anchor.CFrame = cf(ray.pos + v(0, waterY + 0.14, 0)) * heading
+	if not active then
+		-- Avoid replicating the full hidden assembly for every patrol step.
+		-- Park below the lowest possible tide, even when submerging at high tide.
+		if not ray.parked then
+			ray.parked = true
+			ray.body:PivotTo(cf(ray.pos + v(0, SEA + DEEP, 0)) * heading)
+		end
+		return
+	end
+	local height, pitch, bank = pose(ray, now, t)
+	local base = cf(ray.pos + v(0, waterY + height, 0)) * heading * rot(pitch, 0, 0)
 	ray.body:PivotTo(base)
+	local wave = (now - ray.began) * (if ray.landed then 5.8 else 17) + ray.phase
+	local stroke = bank + 0.29 * math.sin(wave)
 	for i, wing in ray.wings do
 		local side = if i == 1 then -1 else 1
-		wing:PivotTo(
-			base * cf(side * 1.34, 0, 0) * rot(0, 0, side * (0.06 + 0.31 * math.sin(wave)))
-		)
+		wing:PivotTo(base * cf(side * 1.34, 0, 0) * rot(0, 0, side * stroke))
 	end
-	ray.antenna:PivotTo(
+	ray.tail:PivotTo(
 		base
-			* cf(0, 0.8, -1)
-			* rot(if active then -0.31 else -0.07, 0, math.cos(wave * 0.55) * 0.18)
+			* cf(0, 0.1, 1.3)
+			* rot(0.12 * math.cos(wave) - pitch * 0.5, 0.32 * math.sin(wave * 0.78), 0)
+	)
+	ray.antenna:PivotTo(
+		base * cf(0, 0.8, -1) * rot(-0.31 + 0.18 * math.sin(wave), 0, math.cos(wave * 0.55) * 0.18)
 	)
 end
 
