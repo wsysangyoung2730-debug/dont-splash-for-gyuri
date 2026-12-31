@@ -49,7 +49,15 @@ local function strike(pack: Hunter.Pack, index: number, target: Vector3, waterY:
 	advance(pack, 0.02, waterY)
 	assert(pack:distance(target) < 0.1, "dash lands on the exact splash")
 	assert(ray.body:GetPivot().Position.Y > waterY, "visible at impact")
-	advance(pack, 1.6, waterY)
+	-- Another player's footsteps during the same impact must not disarm it.
+	local nearby = target + v(2, 0, 0)
+	assert(not pack:noise(nearby, false), "footsteps cannot cancel a landing")
+	advance(pack, 0.69, waterY)
+	assert(pack:distance(target) < 0.1, "impact still dangerous at +0.70s")
+	assert(not pack:noise(nearby, false), "protect the whole impact window")
+	advance(pack, 0.04, waterY)
+	assert(pack:distance(target) >= 4.8, "impact no longer dangerous at +0.74s")
+	advance(pack, 0.87, waterY)
 	assert(ray.body:GetPivot().Position.Y < waterY, "dive after landing")
 	assert(pack:distance(target) >= 4.8, "no residual damage after dive")
 end
@@ -75,7 +83,12 @@ local function surge()
 	-- A splash on a submerged hunter must still receive the full warning.
 	strike(pack, 1, pack.rays[1].pos, Channels.low)
 	local stone = v(23, 0, -52)
+	local impact = v(-23, 0, -46)
+	assert(pack:noise(impact, false), "launch against a second splash")
+	advance(pack, pack.rays[1].travel + 0.1, Channels.low)
+	assert(pack:distance(impact) < 0.1, "hunter landed before stone")
 	assert(pack:noise(stone, true) and not pack:noise(stone, false), "lure priority")
+	assert(pack:distance(impact) >= 4.8, "stone can divert a landed hunter")
 	advance(pack, 1.4, Channels.low)
 	assert(pack:distance(stone) >= 4.8, "a lure never captures its thrower")
 	pack:destroy()
@@ -86,6 +99,27 @@ local function surge()
 	assert(#root:GetChildren() == 0, "remove rays and effects")
 	root:Destroy()
 	print("[Playtest] PASS six channels, near and distant breaches, impact timing, dive and lure")
+end
+
+local function checkRelays(saved: number, playing: boolean)
+	assert(#map.relays == #map.checkpoints, "one signal per relay")
+	for i, relay in map.relays do
+		local text = relay.status.Text
+		local done = string.find(text, "저장 완료", 1, true) ~= nil
+		local nextUp = string.find(text, "다음 중계소", 1, true) ~= nil
+		assert(done == (i <= saved), "saved signal " .. i)
+		assert(nextUp == (playing and i == saved + 1), "next signal " .. i)
+	end
+end
+
+local function checkArchive()
+	local all = true
+	for i, camera in map.cameras do
+		local captured = session.digits[i] ~= "-"
+		assert(camera:GetAttribute("Captured") == captured, "camera signal " .. i)
+		all = all and captured
+	end
+	assert(map.exit:GetAttribute("Ready") == all, "exit signal requires all four clues")
 end
 
 local function run()
@@ -110,6 +144,8 @@ local function run()
 		return session.phase == "Playing"
 	end)
 	assert(map.model:FindFirstChild("EchoHunters"))
+	checkRelays(0, true)
+	checkArchive()
 	local member = session.members[p.UserId]
 	Match.request(p, "Throw", v(1, 0, -1))
 	assert(member.nextThrow > os.clock(), "decoy launched")
@@ -120,6 +156,7 @@ local function run()
 	assert(member.downUntil == 0, "decoy distracts the hunter")
 	move(map.start)
 	task.wait(2.6)
+	assert(member.downUntil == 0 and not root.Anchored, "safe back on dry land after lure")
 	print("[Playtest] PASS countdown, decoy and lure immunity")
 	-- Let the first high tide arrive before the live splash and audio check.
 	task.wait(7)
@@ -141,6 +178,7 @@ local function run()
 	untilTrue("checkpoint", 2, function()
 		return session.checkpoint == 1
 	end)
+	checkRelays(1, true)
 	print("[Playtest] PASS water, hunter, capture, recovery, checkpoint")
 	local tile = map.fragile[1]
 	move(tile.Position + v(0, 4, 0))
@@ -155,12 +193,15 @@ local function run()
 	move(map.cameras[1].Position + v(0, 0, 4))
 	Match.interact(p, 1)
 	assert(table.concat(session.digits) == "----", "no archive shortcut before all relays")
+	checkArchive()
 	move(map.checkpoints[3])
 	assert(session.checkpoint == 1, "cannot skip intermediate checkpoint")
+	checkRelays(1, true)
 	move(map.checkpoints[2])
 	assert(session.checkpoint == 2, "second checkpoint")
 	move(map.checkpoints[1])
 	assert(session.checkpoint == 2, "no checkpoint regression")
+	checkRelays(2, true)
 	move(map.checkpoints[3])
 	assert(session.checkpoint == 3, "third checkpoint")
 	move(map.checkpoints[5])
@@ -169,6 +210,7 @@ local function run()
 	assert(session.checkpoint == 4, "fourth checkpoint")
 	move(map.checkpoints[5])
 	assert(session.checkpoint == 5, "fifth checkpoint")
+	checkRelays(5, true)
 	Match.interact(p, 1)
 	assert(table.concat(session.digits) == "----", "reject remote shot after all relays")
 	move(v(-56, 4, -636))
@@ -199,11 +241,44 @@ local function run()
 	end)
 	session.started = started
 	print("[Playtest] PASS low tile floods and drains")
+	-- Stay still in open water. The initial noise is ignored during a lure,
+	-- so detection must retry without requiring another step from the player.
+	move(map.start)
+	untilTrue("unprotected on dry land", 4, function()
+		return os.clock() >= member.shield and os.clock() >= member.nextThrow
+	end)
+	Match.request(p, "Throw", v(1, 0, -1))
+	assert(member.nextThrow > os.clock(), "second decoy launched")
+	untilTrue("second decoy lands", 2, function()
+		return not map.model:FindFirstChild("Decoy")
+	end)
+	move(v(-23, 3, -46))
+	task.wait(1)
+	assert(h.WalkSpeed == 8 and member.downUntil == 0, "stationary and protected by lure")
+	untilTrue("stationary capture after lure expires", 8, function()
+		return member.downUntil > 0
+	end)
+	Match.request(p, "Recover", nil)
+	assert(member.shield > os.clock() and session.recoveries == 2, "fresh shield")
+	task.wait(0.3)
+	-- A separate basin avoids reusing the previous hunter's landing window.
+	move(v(-56, 4, -636))
+	task.wait(1.1)
+	assert(h.WalkSpeed == 8 and member.downUntil == 0, "stationary under recovery shield")
+	untilTrue("stationary capture after shield expires", 7, function()
+		return member.downUntil > 0
+	end)
+	assert(os.clock() >= member.shield, "no early shield capture")
+	Match.request(p, "Recover", nil)
+	assert(not root.Anchored and session.recoveries == 1, "stationary checks recovered")
+	task.wait(0.3)
+	print("[Playtest] PASS stationary captures after lure and shield, safe on dry land")
 	session.secret = "0482"
 	for _, i in { 3, 1, 4, 2 } do
 		move(map.cameras[i].Position + v(0, 0, 4))
 		Match.interact(p, i)
 		assert(session.digits[i] == session.secret:sub(i, i), "record camera " .. tostring(i))
+		checkArchive()
 	end
 	assert(table.concat(session.digits) == "0482", "ordered digits")
 	Match.request(p, "Code", "0482")
@@ -219,6 +294,7 @@ local function run()
 	Match.request(p, "Code", "0482")
 	task.wait(1.8)
 	assert(session.phase == "Won" and map.gate.Position.Y > 15, "open exit")
+	checkArchive()
 	print("[Playtest] PASS photographs, code, gate")
 	Match.request(p, "Restart", nil)
 	task.wait(0.5)
@@ -230,7 +306,9 @@ local function run()
 			and not map.model:FindFirstChild("EchoHunters"),
 		"reset state"
 	)
-	print("[Playtest] PASS restart and cleanup")
+	checkRelays(0, false)
+	checkArchive()
+	print("[Playtest] PASS restart, relay signs, camera and exit signals reset")
 
 	Match.request(p, "Vote", "Hard")
 	task.wait(0.25)
@@ -238,6 +316,8 @@ local function run()
 	untilTrue("hard mode", 6, function()
 		return session.phase == "Playing" and session.mode == "Hard"
 	end)
+	checkRelays(0, true)
+	checkArchive()
 	task.wait(0.8)
 	p:SetAttribute("RunRoute", true)
 	local archiveZ = -Channels.archive
